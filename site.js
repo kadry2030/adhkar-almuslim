@@ -79,6 +79,84 @@
         }
     }
 
+    /* ---------------- install (PWA) ---------------- */
+    var INSTALL_KEY = 'adhkar.install';
+    var DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
+    var INSTALLED_MS = 365 * 24 * 60 * 60 * 1000;
+
+    var ICON_DOWNLOAD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="M8 10l4 4 4-4"/><path d="M5 19h14"/></svg>';
+    var ICON_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+    var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
+    var ICON_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4 10-10"/></svg>';
+
+    /* The browser fires this once, when the app is installable. It has to be caught
+       before the first mount, so the listeners live outside createApp. */
+    var installPrompt = null;
+    var installInstalled = false;
+    var installDismissedThisVisit = false;
+    var installWatchers = [];
+
+    function installChanged() {
+        for (var i = 0; i < installWatchers.length; i++) {
+            try { installWatchers[i](); } catch (e) {}
+        }
+    }
+
+    function readInstallPref() {
+        try {
+            var raw = window.localStorage.getItem(INSTALL_KEY);
+            var p = raw ? JSON.parse(raw) : null;
+            return (p && typeof p === 'object') ? p : {};
+        } catch (e) { return {}; }
+    }
+
+    function writeInstallPref(patch) {
+        var p = readInstallPref();
+        for (var k in patch) {
+            if (Object.prototype.hasOwnProperty.call(patch, k)) p[k] = patch[k];
+        }
+        try { window.localStorage.setItem(INSTALL_KEY, JSON.stringify(p)); } catch (e) {}
+        return p;
+    }
+
+    function installHidden() {
+        var p = readInstallPref();
+        return !!(p.hideUntil && p.hideUntil > Date.now());
+    }
+
+    function isStandalone() {
+        try {
+            if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+            if (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+        } catch (e) {}
+        return !!(window.navigator && window.navigator.standalone === true);
+    }
+
+    /* '' = not an iPhone/iPad; 'safari' = Safari (Add to Home Screen works);
+       'other' = Chrome, Firefox or an in-app browser on iOS. */
+    function iosBrowser() {
+        var nav = window.navigator || {};
+        var ua = nav.userAgent || '';
+        var ios = /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+        if (!ios) return '';
+        if (/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo/.test(ua)) return 'other';
+        return /Safari/.test(ua) ? 'safari' : 'other';
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('beforeinstallprompt', function (e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            installPrompt = e;
+            installChanged();
+        });
+        window.addEventListener('appinstalled', function () {
+            installPrompt = null;
+            installInstalled = true;
+            writeInstallPref({ hideUntil: Date.now() + INSTALLED_MS });
+            installChanged();
+        });
+    }
+
     /* ---------------- app ---------------- */
     function createApp(root, options) {
         options = options || {};
@@ -204,6 +282,84 @@
             bar.style.width = Math.round((done / c.items.length) * 100) + '%';
             var label = root.querySelector('.chapter-meta');
             if (label) label.textContent = c.items.length + ' ذكرًا · أتممت ' + done;
+        }
+
+        /* ---------- install button ---------- */
+        function installMode() {
+            if (isStandalone()) return 'none';
+            if (installInstalled) return 'none';
+            if (installDismissedThisVisit) return 'none';
+            if (installHidden()) return 'none';
+            if (installPrompt) return 'prompt';
+            if (iosBrowser()) return 'ios';
+            return 'none';
+        }
+
+        function updateInstall() {
+            var slot = root.querySelector('.installbar');
+            if (!slot) return;
+            var mode = installMode();
+            var show = mode !== 'none';
+            slot.hidden = !show;
+            slot.setAttribute('data-mode', mode);
+            document.body.classList.toggle('install-on', show);
+        }
+
+        function runInstallPrompt() {
+            var e = installPrompt;
+            installPrompt = null;            /* a prompt event can only be used once */
+            try { e.prompt(); } catch (err) {}
+            var choice = e.userChoice;
+            if (choice && typeof choice.then === 'function') {
+                choice.then(function (c) {
+                    if (c && c.outcome === 'accepted') {
+                        installInstalled = true;
+                        writeInstallPref({ hideUntil: Date.now() + INSTALLED_MS });
+                    } else {
+                        installDismissedThisVisit = true;
+                    }
+                    updateInstall();
+                }, function () {
+                    installDismissedThisVisit = true;
+                    updateInstall();
+                });
+            } else {
+                installDismissedThisVisit = true;
+            }
+            updateInstall();
+        }
+
+        var sheetReturnFocus = null;
+
+        function openSheet() {
+            var wrap = root.querySelector('.sheet-wrap');
+            if (!wrap) return;
+            var desc = root.querySelector('.sheet-desc');
+            if (desc) {
+                desc.textContent = iosBrowser() === 'safari'
+                    ? 'من سفاري، تلات خطوات وبس:'
+                    : 'افتح الموقع في سفاري الأول: اضغط زر المشاركة واختار «فتح في سفاري»، وبعدها: ';
+            }
+            sheetReturnFocus = document.activeElement;
+            wrap.hidden = false;
+            document.body.style.overflow = 'hidden';
+            var close = root.querySelector('.sheet-close');
+            if (close && close.focus) close.focus();
+        }
+
+        function closeSheet() {
+            var wrap = root.querySelector('.sheet-wrap');
+            if (!wrap || wrap.hidden) return;
+            wrap.hidden = true;
+            document.body.style.overflow = '';
+            if (sheetReturnFocus && sheetReturnFocus.focus) {
+                try { sheetReturnFocus.focus(); } catch (e) {}
+            }
+            sheetReturnFocus = null;
+        }
+
+        function onDocKey(e) {
+            if (e.key === 'Escape' || e.key === 'Esc') closeSheet();
         }
 
         /* ---------- views ---------- */
@@ -368,7 +524,33 @@
                 '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
                 'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
                 '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
-                '</footer></div>';
+                '</footer></div>' +
+                '<div class="installbar" hidden>' +
+                    '<div class="install-box">' +
+                        '<div class="install-row">' +
+                            '<button class="install-go" type="button">' +
+                                '<span class="install-ico" aria-hidden="true">' + ICON_DOWNLOAD + '</span>' +
+                                '<span class="install-label">ثبّت التطبيق</span>' +
+                            '</button>' +
+                            '<button class="install-x" type="button" aria-label="إخفاء زر التثبيت">×</button>' +
+                        '</div>' +
+                        '<p class="install-note">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="sheet-wrap" hidden>' +
+                    '<div class="sheet-bd" aria-hidden="true"></div>' +
+                    '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-desc">' +
+                        '<div class="sheet-grab" aria-hidden="true"></div>' +
+                        '<h2 id="sheet-title">ثبّت التطبيق على الآيفون</h2>' +
+                        '<p id="sheet-desc" class="sheet-desc">من سفاري، تلات خطوات وبس:</p>' +
+                        '<ol class="steps">' +
+                            '<li><span class="step-ico" aria-hidden="true">' + ICON_SHARE + '</span><span>اضغط زر <strong>المشاركة</strong> في شريط سفاري اللي تحت.</span></li>' +
+                            '<li><span class="step-ico" aria-hidden="true">' + ICON_ADD + '</span><span>اختار <strong>«إضافة إلى الشاشة الرئيسية»</strong> من القايمة.</span></li>' +
+                            '<li><span class="step-ico" aria-hidden="true">' + ICON_CHECK + '</span><span>اضغط <strong>«إضافة»</strong> في أعلى الشاشة، وهتلاقي الأيقونة على موبايلك.</span></li>' +
+                        '</ol>' +
+                        '<button class="sheet-close" type="button">تمام</button>' +
+                    '</div>' +
+                '</div>';
         }
 
         var currentTheme = 'light';
@@ -398,6 +580,27 @@
         /* ---------- events ---------- */
         function onClick(e) {
             var t = e.target;
+
+            if (t.closest && t.closest('.install-go')) {
+                e.preventDefault();
+                if (installMode() === 'prompt') runInstallPrompt();
+                else openSheet();
+                return;
+            }
+
+            if (t.closest && t.closest('.install-x')) {
+                e.preventDefault();
+                writeInstallPref({ hideUntil: Date.now() + DISMISS_MS });
+                updateInstall();
+                return;
+            }
+
+            if (t.closest && (t.closest('.sheet-close') || t.closest('.sheet-bd'))) {
+                e.preventDefault();
+                closeSheet();
+                return;
+            }
+
             var routeEl = t.closest ? t.closest('[data-route]') : null;
             var actEl = t.closest ? t.closest('[data-act]') : null;
 
@@ -504,6 +707,9 @@
             shell();
             render();
             applyTheme(currentTheme);
+            installWatchers.push(updateInstall);
+            updateInstall();
+            document.addEventListener('keydown', onDocKey);
             root.addEventListener('click', onClick);
             root.addEventListener('keydown', onKeyDown);
             root.addEventListener('input', onInput);
@@ -512,6 +718,11 @@
         }
 
         function unmount() {
+            var i = installWatchers.indexOf(updateInstall);
+            if (i > -1) installWatchers.splice(i, 1);
+            document.removeEventListener('keydown', onDocKey);
+            closeSheet();
+            document.body.classList.remove('install-on');
             root.removeEventListener('click', onClick);
             root.removeEventListener('keydown', onKeyDown);
             root.removeEventListener('input', onInput);
