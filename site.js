@@ -523,6 +523,7 @@
                 '<footer class="foot">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
                 '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
                 'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
+                '<p class="dedication">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
                 '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
                 '</footer></div>' +
                 '<div class="installbar" hidden>' +
