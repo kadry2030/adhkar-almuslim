@@ -1,0 +1,558 @@
+/* أذكار المسلم — standalone app.
+   Works from a plain folder (file://) with classic scripts, and mounts inside a
+   host page through window.AdhkarSite.mount(root, options). No dependencies. */
+(function () {
+    'use strict';
+
+    var STORE_KEY = 'adhkar.v1';
+    var BACK_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+    var today = function () {
+        var d = new Date();
+        return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    };
+
+    /* ---------------- text helpers ---------------- */
+    var DIACRITICS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+
+    function isMark(ch) {
+        var c = ch.charCodeAt(0);
+        return (c >= 0x0610 && c <= 0x061A) || (c >= 0x064B && c <= 0x065F) ||
+            c === 0x0670 || (c >= 0x06D6 && c <= 0x06ED) || c === 0x0640;
+    }
+
+    function normalize(s) {
+        if (!s) return '';
+        s = String(s).replace(DIACRITICS, '');
+        s = s.replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+            .replace(/\u0649/g, '\u064A')
+            .replace(/\u0629/g, '\u0647')
+            .replace(/\u0624/g, '\u0648')
+            .replace(/\u0626/g, '\u064A')
+            .replace(/\u0621/g, '')
+            .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+            .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); });
+        return s.replace(/[^\w\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    /* normalized text plus a map back to original indexes, for highlighting */
+    function normalizeWithMap(src) {
+        var out = '', map = [], lastSpace = true;
+        for (var i = 0; i < src.length; i++) {
+            var ch = src[i];
+            if (isMark(ch)) continue;
+            var n = ch;
+            if (/[\u0623\u0625\u0622\u0671]/.test(ch)) n = '\u0627';
+            else if (ch === '\u0649') n = '\u064A';
+            else if (ch === '\u0629') n = '\u0647';
+            else if (ch === '\u0624') n = '\u0648';
+            else if (ch === '\u0626') n = '\u064A';
+            else if (ch === '\u0621') n = '';
+            if (/[\w\u0600-\u06FF]/.test(n)) { out += n; map.push(i); lastSpace = false; }
+            else if (!lastSpace) { out += ' '; map.push(i); lastSpace = true; }
+        }
+        return { text: out.replace(/\s+$/, ''), map: map };
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    /* ---------------- storage ---------------- */
+    function memoryStorage() {
+        var mem = null;
+        return { get: function () { return mem; }, set: function (v) { mem = v; } };
+    }
+
+    function browserStorage() {
+        try {
+            var probe = '__adhkar_probe__';
+            window.localStorage.setItem(probe, '1');
+            window.localStorage.removeItem(probe);
+            return {
+                get: function () { try { return window.localStorage.getItem(STORE_KEY); } catch (e) { return null; } },
+                set: function (v) { try { window.localStorage.setItem(STORE_KEY, v); } catch (e) {} }
+            };
+        } catch (e) {
+            return memoryStorage();
+        }
+    }
+
+    /* ---------------- app ---------------- */
+    function createApp(root, options) {
+        options = options || {};
+        var data = options.data || window.ADHKAR || { chapters: [] };
+        var chapters = data.chapters || [];
+        var byId = {};
+        chapters.forEach(function (c) { byId[String(c.id)] = c; });
+
+        var store = options.storage || browserStorage();
+        var useHash = options.router !== 'memory';
+
+        var state = { route: '/', query: '', armed: false, armTimer: null };
+        var saved = readSaved();
+
+        function readSaved() {
+            var raw = null;
+            try { raw = store.get(); } catch (e) { raw = null; }
+            var s = { v: 1, day: today(), counts: {}, favs: {}, theme: null };
+            if (raw) {
+                try {
+                    var p = JSON.parse(raw);
+                    if (p && typeof p === 'object') {
+                        s.counts = p.counts && typeof p.counts === 'object' ? p.counts : {};
+                        s.favs = p.favs && typeof p.favs === 'object' ? p.favs : {};
+                        s.day = p.day || s.day;
+                        s.theme = (p.theme === 'dark' || p.theme === 'light') ? p.theme : null;
+                    }
+                } catch (e) {}
+            }
+            if (s.day !== today()) { s.day = today(); s.counts = {}; }
+            return s;
+        }
+
+        function persist() {
+            saved.day = today();
+            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, theme: saved.theme || null })); } catch (e) {}
+        }
+
+        /* ---------- index for search ---------- */
+        var index = [];
+        chapters.forEach(function (c) {
+            index.push({ type: 'chapter', id: c.id, title: c.title, ntext: normalize(c.title) });
+            (c.items || []).forEach(function (it) {
+                index.push({
+                    type: 'item', ch: c.id, n: it.n, title: c.title,
+                    text: it.text, ntext: normalize(it.text)
+                });
+            });
+        });
+
+        /* ---------- routing ---------- */
+        function parseHash() {
+            var h = (window.location.hash || '').replace(/^#/, '');
+            return h || '/';
+        }
+
+        function navigate(route, push) {
+            state.route = route;
+            if (useHash && push !== false) {
+                if (parseHash() !== route) window.location.hash = route;
+            }
+            render();
+            if (route === '/') window.scrollTo(0, 0);
+            else window.scrollTo(0, 0);
+        }
+
+        function onHashChange() {
+            if (!useHash) return;
+            var r = parseHash();
+            if (r !== state.route) { state.route = r; render(); }
+        }
+
+        /* ---------- counts ---------- */
+        function key(ch, n) { return ch + ':' + n; }
+        function getCount(ch, n) { return saved.counts[key(ch, n)] || 0; }
+
+        function bump(ch, n, max) {
+            var k = key(ch, n);
+            var cur = saved.counts[k] || 0;
+            if (cur >= max) { saved.counts[k] = 0; } else { saved.counts[k] = cur + 1; }
+            persist();
+            var el = root.querySelector('.card[data-key="' + k + '"]');
+            if (el) updateCard(el, ch, n, max);
+            updateChapterBar();
+        }
+
+        function resetItem(ch, n) {
+            delete saved.counts[key(ch, n)];
+            persist();
+            var el = root.querySelector('.card[data-key="' + key(ch, n) + '"]');
+            var item = findItem(ch, n);
+            if (el && item) updateCard(el, ch, n, item.count);
+            updateChapterBar();
+        }
+
+        function findItem(ch, n) {
+            var c = byId[String(ch)];
+            if (!c) return null;
+            for (var i = 0; i < c.items.length; i++) if (c.items[i].n === n) return c.items[i];
+            return null;
+        }
+
+        function updateCard(el, ch, n, max) {
+            var done = getCount(ch, n) >= max;
+            el.classList.toggle('done', done);
+            var pill = el.querySelector('.pill');
+            if (pill) pill.textContent = done ? 'تم ✓' : (getCount(ch, n) + ' من ' + max);
+            var hint = el.querySelector('.hint');
+            if (hint) hint.textContent = done ? 'اضغط للتصفير والبدء من جديد' : 'اضغط على البطاقة للعد';
+            var bar = el.querySelector('.bar');
+            if (bar) bar.setAttribute('aria-label', getCount(ch, n) + ' من ' + max);
+        }
+
+        function updateChapterBar() {
+            var bar = root.querySelector('.bar > span');
+            if (!bar) return;
+            var m = state.route.match(/^\/c\/(\d+)/);
+            if (!m) return;
+            var c = byId[m[1]];
+            if (!c) return;
+            var done = 0;
+            c.items.forEach(function (it) { if (getCount(c.id, it.n) >= it.count) done++; });
+            bar.style.width = Math.round((done / c.items.length) * 100) + '%';
+            var label = root.querySelector('.chapter-meta');
+            if (label) label.textContent = c.items.length + ' ذكرًا · أتممت ' + done;
+        }
+
+        /* ---------- views ---------- */
+        function chip(href, label, on) {
+            return '<a class="chip' + (on ? ' on' : '') + '" href="#' + href + '" data-route="' + href + '">' + label + '</a>';
+        }
+
+        function homeView() {
+            var q = state.query.trim();
+            var html = '<div class="chips">' +
+                chip('/c/27', 'أذكار الصباح', false) +
+                chip('/c/133', 'أذكار المساء', false) +
+                chip('/c/28', 'أذكار النوم', false) +
+                chip('/c/1', 'الاستيقاظ', false) +
+                chip('/favs', 'المفضلة', false) +
+                '</div>';
+            if (q) return html + searchView(q);
+            html += '<div class="listhead"><h2>الأقسام</h2><span class="count">' + chapters.length + ' قسمًا</span></div>';
+            html += '<div class="rows">';
+            chapters.forEach(function (c) {
+                html += '<a class="row" href="#/c/' + c.id + '" data-route="/c/' + c.id + '">' +
+                    '<span class="num">' + c.id + '</span>' +
+                    '<span class="ttl">' + escapeHtml(c.title) + '</span>' +
+                    '<span class="cnt">' + c.items.length + '</span>' +
+                    '<span class="dots">›</span></a>';
+            });
+            html += '</div>';
+            return html;
+        }
+
+        function searchView(q) {
+            var nq = normalize(q);
+            if (!nq) return '';
+            var chaptersHit = [], itemsHit = [];
+            for (var i = 0; i < index.length; i++) {
+                var e = index[i];
+                if (e.ntext.indexOf(nq) === -1) continue;
+                if (e.type === 'chapter') chaptersHit.push(e);
+                else itemsHit.push(e);
+            }
+            if (!chaptersHit.length && !itemsHit.length) {
+                return '<div class="empty">لا نتائج لـ «' + escapeHtml(q) + '»<br><span style="font-size:13px">جرّب كلمة أقصر، مثل: سفر، مطر، هم</span></div>';
+            }
+            var html = '';
+            if (chaptersHit.length) {
+                html += '<div class="listhead"><h2>أقسام</h2><span class="count">' + chaptersHit.length + '</span></div><div class="rows">';
+                chaptersHit.slice(0, 8).forEach(function (c) {
+                    html += '<a class="row" href="#/c/' + c.id + '" data-route="/c/' + c.id + '">' +
+                        '<span class="num">' + c.id + '</span>' +
+                        '<span class="ttl">' + escapeHtml(c.title) + '</span>' +
+                        '<span class="dots">›</span></a>';
+                });
+                html += '</div>';
+            }
+            if (itemsHit.length) {
+                html += '<div class="listhead"><h2>أذكار فيها «' + escapeHtml(q) + '»</h2><span class="count">' + itemsHit.length + '</span></div>';
+                itemsHit.slice(0, 40).forEach(function (it) {
+                    html += '<a class="res" href="#/c/' + it.ch + '/' + it.n + '" data-route="/c/' + it.ch + '/' + it.n + '">' +
+                        '<span class="where">' + escapeHtml(it.title) + '</span>' +
+                        '<span class="snip">' + snippet(it.text, nq) + '</span></a>';
+                });
+                if (itemsHit.length > 40) html += '<div class="empty">وفيه ' + (itemsHit.length - 40) + ' نتيجة أخرى، جرّب كلمة أدق.</div>';
+            }
+            return html;
+        }
+
+        function snippet(text, nq) {
+            var m = normalizeWithMap(text);
+            var pos = m.text.indexOf(nq);
+            if (pos === -1) return escapeHtml(text.slice(0, 120)) + (text.length > 120 ? '…' : '');
+            var startOrig = m.map[Math.max(0, pos - 40)] || 0;
+            var endIdx = Math.min(m.map.length - 1, pos + nq.length + 60);
+            var endOrig = m.map[endIdx] != null ? m.map[endIdx] + 1 : text.length;
+            var a = m.map[pos], b = m.map[Math.min(pos + nq.length - 1, m.map.length - 1)] + 1;
+            var pre = (startOrig > 0 ? '…' : '') + escapeHtml(text.slice(startOrig, a));
+            var mid = '<mark>' + escapeHtml(text.slice(a, b)) + '</mark>';
+            var post = escapeHtml(text.slice(b, endOrig)) + (endOrig < text.length ? '…' : '');
+            return pre + mid + post;
+        }
+
+        function chapterView(id, focusN) {
+            var c = byId[String(id)];
+            if (!c) return '<div class="empty">القسم غير موجود. <a href="#/" data-route="/">ارجع للرئيسية</a></div>';
+            var done = 0;
+            c.items.forEach(function (it) { if (getCount(c.id, it.n) >= it.count) done++; });
+            var html = '<div class="cbar"><a class="back" href="#/" data-route="/" aria-label="رجوع">' + BACK_ICON + '</a><h2>' + escapeHtml(c.title) + '</h2></div>' +
+                '<div class="chapter-meta">' + c.items.length + ' ذكرًا · أتممت ' + done + '</div>' +
+                '<div class="bar"><span style="width:' + Math.round((done / c.items.length) * 100) + '%"></span></div>';
+            c.items.forEach(function (it) {
+                var k = key(c.id, it.n);
+                var n = getCount(c.id, it.n);
+                var isDone = n >= it.count;
+                var isFav = !!saved.favs[k];
+                html += '<article class="card' + (isDone ? ' done' : '') + '" data-key="' + k + '" data-ch="' + c.id + '" data-n="' + it.n + '" data-max="' + it.count + '" role="button" tabindex="0" aria-label="' + escapeHtml(c.title) + '، اضغط للعد">' +
+                    '<div class="card-top"><span class="card-num">' + it.n + '</span>' +
+                    '<button class="card-fav' + (isFav ? ' on' : '') + '" data-act="fav" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="حفظ في المفضلة">' + (isFav ? '★' : '☆') + '</button></div>' +
+                    '<p class="dhikr">' + escapeHtml(it.text) + '</p>' +
+                    '<div class="card-foot">' +
+                    '<span class="pill">' + (isDone ? 'تم ✓' : (n + ' من ' + it.count)) + '</span>' +
+                    (it.count > 1 ? '<span class="rep">التكرار: ' + it.count + '</span>' : '') +
+                    '<span class="hint">' + (isDone ? 'اضغط للتصفير والبدء من جديد' : 'اضغط على البطاقة للعد') + '</span>' +
+                    '<button class="card-reset" data-act="reset" aria-label="تصفير هذا الذكر">↺</button>' +
+                    '</div></article>';
+            });
+            return html;
+        }
+
+        function favView() {
+            var keys = Object.keys(saved.favs).filter(function (k) { return saved.favs[k]; });
+            if (!keys.length) {
+                return '<div class="cbar"><a class="back" href="#/" data-route="/" aria-label="رجوع">' + BACK_ICON + '</a><h2>المفضلة</h2></div>' +
+                    '<div class="empty">لا شيء في المفضلة بعد.<br><span style="font-size:13px">اضغط النجمة في أي ذكر لحفظه هنا.</span></div>';
+            }
+            var html = '<div class="cbar"><a class="back" href="#/" data-route="/" aria-label="رجوع">' + BACK_ICON + '</a><h2>المفضلة</h2></div>' +
+                '<div class="chapter-meta">' + keys.length + ' ذكرًا محفوظًا</div>';
+            keys.forEach(function (k) {
+                var p = k.split(':');
+                var c = byId[p[0]];
+                var it = findItem(p[0], parseInt(p[1], 10));
+                if (!c || !it) return;
+                html += '<a class="res" href="#/c/' + c.id + '/' + it.n + '" data-route="/c/' + c.id + '/' + it.n + '">' +
+                    '<span class="where">' + escapeHtml(c.title) + '</span>' +
+                    '<span class="snip">' + escapeHtml(it.text.slice(0, 140)) + (it.text.length > 140 ? '…' : '') + '</span></a>';
+            });
+            return html;
+        }
+
+        function render() {
+            var view = root.querySelector('#view');
+            if (!view) return;
+            var r = state.route;
+            var m;
+            if ((m = r.match(/^\/c\/(\d+)(?:\/(\d+))?/))) view.innerHTML = chapterView(m[1], m[2] ? parseInt(m[2], 10) : null);
+            else if (r === '/favs') view.innerHTML = favView();
+            else view.innerHTML = homeView();
+
+            if (m && m[2]) {
+                var target = view.querySelector('.card[data-n="' + m[2] + '"]');
+                if (target) {
+                    target.classList.add('flash');
+                    var y = target.getBoundingClientRect().top + window.pageYOffset - 70;
+                    window.scrollTo(0, Math.max(0, y));
+                }
+            }
+            var q = root.querySelector('.search');
+            if (q && q.value !== state.query) q.value = state.query;
+            var clr = root.querySelector('.search-clear');
+            if (clr) clr.hidden = !state.query;
+        }
+
+        /* ---------- shell ---------- */
+        function shell() {
+            root.innerHTML =
+                '<div class="app">' +
+                '<header class="top"><div class="brand"><h1>أذكار المسلم</h1>' +
+                '<p class="sub">أذكار وأدعية من الكتاب والسنة</p></div>' +
+                '<button class="theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾</button></header>' +
+                '<div class="searchwrap"><input class="search" type="search" inputmode="search" placeholder="ابحث في الأذكار أو الأقسام" aria-label="بحث" autocomplete="off" spellcheck="false">' +
+                '<button class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button></div>' +
+                '<main id="view"></main>' +
+                '<footer class="foot">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
+                '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
+                'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
+                '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
+                '</footer></div>';
+        }
+
+        var currentTheme = 'light';
+
+        function applyTheme(theme) {
+            currentTheme = theme === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', currentTheme);
+            var btn = document.querySelector('.theme-btn');
+            if (btn) {
+                btn.textContent = currentTheme === 'dark' ? '\u2600' : '\u263E';
+                btn.setAttribute('aria-pressed', currentTheme === 'dark' ? 'true' : 'false');
+                btn.setAttribute('aria-label', currentTheme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي');
+            }
+        }
+
+        function initTheme() {
+            if (saved.theme === 'dark' || saved.theme === 'light') return saved.theme;
+            var stored = null;
+            try { stored = window.localStorage.getItem('adhkar.theme'); } catch (e) {}
+            if (stored) return stored;
+            try {
+                if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+            } catch (e) {}
+            return 'light';
+        }
+
+        /* ---------- events ---------- */
+        function onClick(e) {
+            var t = e.target;
+            var routeEl = t.closest ? t.closest('[data-route]') : null;
+            var actEl = t.closest ? t.closest('[data-act]') : null;
+
+            if (actEl) {
+                e.preventDefault();
+                e.stopPropagation();
+                var card = actEl.closest('.card');
+                if (!card) return;
+                var ch = parseInt(card.getAttribute('data-ch'), 10);
+                var n = parseInt(card.getAttribute('data-n'), 10);
+                if (actEl.getAttribute('data-act') === 'fav') {
+                    var k = key(ch, n);
+                    saved.favs[k] = !saved.favs[k];
+                    persist();
+                    actEl.classList.toggle('on', !!saved.favs[k]);
+                    actEl.textContent = saved.favs[k] ? '★' : '☆';
+                    actEl.setAttribute('aria-pressed', saved.favs[k] ? 'true' : 'false');
+                } else {
+                    resetItem(ch, n);
+                }
+                return;
+            }
+
+            if (t.closest && t.closest('.theme-btn')) {
+                var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                applyTheme(next);
+                saved.theme = next;
+                persist();
+                try { window.localStorage.setItem('adhkar.theme', next); } catch (e2) {}
+                return;
+            }
+
+            if (t.closest && t.closest('.search-clear')) {
+                state.query = '';
+                var inp = root.querySelector('.search');
+                if (inp) { inp.value = ''; inp.focus(); }
+                render();
+                return;
+            }
+
+            if (t.closest && t.closest('.resetall')) {
+                var btn = t.closest('.resetall');
+                if (!state.armed) {
+                    state.armed = true;
+                    btn.classList.add('armed');
+                    btn.textContent = 'متأكد؟ اضغط مرة أخرى للتصفير';
+                    state.armTimer = setTimeout(function () {
+                        state.armed = false;
+                        btn.classList.remove('armed');
+                        btn.textContent = 'تصفير عدّادات اليوم';
+                    }, 4000);
+                    return;
+                }
+                clearTimeout(state.armTimer);
+                state.armed = false;
+                saved.counts = {};
+                persist();
+                btn.classList.remove('armed');
+                btn.textContent = 'تم التصفير';
+                setTimeout(function () { btn.textContent = 'تصفير عدّادات اليوم'; }, 1500);
+                render();
+                return;
+            }
+
+            var cardEl = t.closest ? t.closest('.card') : null;
+            if (cardEl) {
+                e.preventDefault();
+                bump(parseInt(cardEl.getAttribute('data-ch'), 10), parseInt(cardEl.getAttribute('data-n'), 10), parseInt(cardEl.getAttribute('data-max'), 10));
+                return;
+            }
+
+            if (routeEl) {
+                e.preventDefault();
+                navigate(routeEl.getAttribute('data-route'));
+                return;
+            }
+        }
+
+        function onKeyDown(e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var card = e.target.closest ? e.target.closest('.card') : null;
+            if (!card) return;
+            e.preventDefault();
+            bump(parseInt(card.getAttribute('data-ch'), 10), parseInt(card.getAttribute('data-n'), 10), parseInt(card.getAttribute('data-max'), 10));
+        }
+
+        var searchTimer = null;
+        function onInput(e) {
+            if (!e.target.classList || !e.target.classList.contains('search')) return;
+            var v = e.target.value;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () {
+                state.query = v;
+                if (state.query.trim() && state.route !== '/') {
+                    navigate('/', useHash);
+                } else {
+                    render();
+                }
+            }, 120);
+        }
+
+        function mount() {
+            applyTheme(initTheme());
+            shell();
+            render();
+            applyTheme(currentTheme);
+            root.addEventListener('click', onClick);
+            root.addEventListener('keydown', onKeyDown);
+            root.addEventListener('input', onInput);
+            if (useHash) window.addEventListener('hashchange', onHashChange);
+            if (useHash && window.location.hash) { state.route = parseHash(); render(); }
+        }
+
+        function unmount() {
+            root.removeEventListener('click', onClick);
+            root.removeEventListener('keydown', onKeyDown);
+            root.removeEventListener('input', onInput);
+            if (useHash) window.removeEventListener('hashchange', onHashChange);
+            root.innerHTML = '';
+        }
+
+        return {
+            mount: mount,
+            unmount: unmount,
+            getState: function () { return JSON.parse(JSON.stringify(saved)); }
+        };
+    }
+
+    var current = null;
+
+    window.AdhkarSite = {
+        mount: function (root, options) {
+            if (!root) return;
+            if (current) { try { current.unmount(); } catch (e) {} }
+            current = createApp(root, options);
+            current.mount();
+            return current;
+        },
+        unmount: function () {
+            if (current) { try { current.unmount(); } catch (e) {} current = null; }
+        },
+        getState: function () { return current ? current.getState() : null; }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', autoMount);
+    } else {
+        autoMount();
+    }
+
+    function autoMount() {
+        var el = document.getElementById('adhkar-root');
+        if (el && !el.getAttribute('data-mounted')) {
+            el.setAttribute('data-mounted', '1');
+            window.AdhkarSite.mount(el, {});
+        }
+    }
+})();
