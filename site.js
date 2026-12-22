@@ -81,13 +81,15 @@
 
     /* ---------------- install (PWA) ---------------- */
     var INSTALL_KEY = 'adhkar.install';
-    var DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
+    var WHERE_KEY = 'adhkar.appwhere';
     var INSTALLED_MS = 365 * 24 * 60 * 60 * 1000;
 
     var ICON_DOWNLOAD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10"/><path d="M8 10l4 4 4-4"/><path d="M5 19h14"/></svg>';
     var ICON_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
     var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
     var ICON_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4 10-10"/></svg>';
+    var ICON_HOME = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.8 10.3 12 3.6l8.2 6.7"/><path d="M6.4 9.2V20.2h11.2V9.2"/></svg>';
+    var ICON_DOTS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>';
     var ICON_BELL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>';
     var SOUND_ON_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.2 9.1a4.1 4.1 0 0 1 0 5.8"/><path d="M17.8 6.6a7.7 7.7 0 0 1 0 10.8"/></svg>';
     var SOUND_OFF_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.4 9.6l4.4 4.4"/><path d="M19.8 9.6l-4.4 4.4"/></svg>';
@@ -96,7 +98,6 @@
        before the first mount, so the listeners live outside createApp. */
     var installPrompt = null;
     var installInstalled = false;
-    var installDismissedThisVisit = false;
     var installWatchers = [];
 
     function installChanged() {
@@ -122,9 +123,10 @@
         return p;
     }
 
-    function installHidden() {
-        var p = readInstallPref();
-        return !!(p.hideUntil && p.hideUntil > Date.now());
+    /* Only the "where is the app" hint can be put away; the install button itself
+       is permanent, because a lost app is exactly what it is there to fix. */
+    function whereHidden() {
+        try { return window.localStorage.getItem(WHERE_KEY) === '1'; } catch (e) { return false; }
     }
 
     function isStandalone() {
@@ -342,13 +344,22 @@
         }
 
         /* ---------- install button ---------- */
+        /* One permanent button, on every view. It installs the app when it can, and
+           once the app is installed it says where the icon lives, because that is
+           the thing people lose right after they install. */
+        function mobileBrowser() {
+            try {
+                if (window.matchMedia && window.matchMedia('(max-width: 820px)').matches) return true;
+                if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+            } catch (e) {}
+            return false;
+        }
+
         function installMode() {
-            if (isStandalone()) return 'none';
-            if (installInstalled) return 'none';
-            if (installDismissedThisVisit) return 'none';
-            if (installHidden()) return 'none';
+            if (isStandalone() || installInstalled) return whereHidden() ? 'none' : 'installed';
             if (installPrompt) return 'prompt';
             if (iosBrowser()) return 'ios';
+            if (mobileBrowser()) return 'manual';
             return 'none';
         }
 
@@ -357,8 +368,15 @@
             if (!slot) return;
             var mode = installMode();
             var show = mode !== 'none';
+            var installed = mode === 'installed';
             slot.hidden = !show;
             slot.setAttribute('data-mode', mode);
+            var label = root.querySelector('.install-label');
+            var ico = root.querySelector('.install-ico');
+            var x = root.querySelector('.install-x');
+            if (label) label.textContent = installed ? 'الأيقونة على الشاشة الرئيسية' : 'ثبّت التطبيق';
+            if (ico) ico.innerHTML = installed ? ICON_HOME : ICON_DOWNLOAD;
+            if (x) x.hidden = !installed;
             document.body.classList.toggle('install-on', show);
         }
 
@@ -372,16 +390,11 @@
                     if (c && c.outcome === 'accepted') {
                         installInstalled = true;
                         writeInstallPref({ hideUntil: Date.now() + INSTALLED_MS });
-                    } else {
-                        installDismissedThisVisit = true;
                     }
                     updateInstall();
                 }, function () {
-                    installDismissedThisVisit = true;
                     updateInstall();
                 });
-            } else {
-                installDismissedThisVisit = true;
             }
             updateInstall();
         }
@@ -478,19 +491,62 @@
             });
         }
 
+        function step(icon, html) {
+            return '<li><span class="step-ico" aria-hidden="true">' + icon + '</span><span>' + html + '</span></li>';
+        }
+
+        /* The sheet behind the button. Its words change with the device: the iOS
+           share menu, another browser's menu, or where the installed icon lives. */
+        function sheetContent(mode) {
+            if (mode === 'installed') {
+                return {
+                    title: 'التطبيق على شاشتك الرئيسية',
+                    desc: 'إنت دلوقتي جوه التطبيق نفسه. ترجعله في أي وقت من الأيقونة اللي اسمها «أذكار المسلم».',
+                    steps: step(ICON_HOME, 'على <strong>الآيفون</strong>: اسحب لتحت في الشاشة الرئيسية، أو افتح مكتبة التطبيقات وابحث عن <strong>أذكار المسلم</strong>.') +
+                        step(ICON_HOME, 'على <strong>أندرويد</strong>: افتح <strong>قائمة التطبيقات</strong> (اسحب لتحت من الشاشة الرئيسية) وهتلاقيها باسم <strong>أذكار المسلم</strong>.') +
+                        step(ICON_CHECK, 'لو مسحتها بالغلط، ثبّتها تاني من نفس اللينك: <strong>azkarak.com</strong>.'),
+                    note: ''
+                };
+            }
+            if (mode === 'ios') {
+                return {
+                    title: 'ثبّت التطبيق على الآيفون',
+                    desc: iosBrowser() === 'safari'
+                        ? 'من سفاري، تلات خطوات وبس:'
+                        : 'إنت فاتح الموقع جوه تطبيق تاني. افتحه في سفاري الأول: اضغط زر المشاركة واختار «فتح في سفاري»، وبعدها:',
+                    steps: step(ICON_SHARE, 'اضغط زر <strong>المشاركة</strong> (المربع اللي طالع منه سهم لفوق) في شريط سفاري اللي تحت.') +
+                        step(ICON_ADD, 'اختار <strong>«إضافة إلى الشاشة الرئيسية»</strong> من القايمة.') +
+                        step(ICON_CHECK, 'اضغط <strong>«إضافة»</strong> في أعلى الشاشة، وهتلاقي الأيقونة على موبايلك.'),
+                    note: 'لو كنت ثبّتته قبل كده، هتلاقي الأيقونة باسم «أذكار المسلم» على الشاشة الرئيسية.'
+                };
+            }
+            return {
+                title: 'ثبّت التطبيق على موبايلك',
+                desc: 'من المتصفح اللي فاتح بيه الموقع، خطوتين وبس:',
+                steps: step(ICON_DOTS, 'اضغط قائمة المتصفح <strong>⋮</strong> (التلات نقط) في أعلى أو أسفل الشاشة.') +
+                    step(ICON_ADD, 'اختار <strong>«تثبيت التطبيق»</strong> أو <strong>«إضافة إلى الشاشة الرئيسية»</strong>.') +
+                    step(ICON_CHECK, 'اضغط <strong>«تثبيت»</strong>، وهتلاقي الأيقونة على موبايلك باسم <strong>أذكار المسلم</strong>.'),
+                note: 'لو كنت ثبّتته قبل كده، هتلاقي الأيقونة باسم «أذكار المسلم» على الشاشة الرئيسية أو في قائمة التطبيقات.'
+            };
+        }
+
         function openSheet() {
             var wrap = root.querySelector('.sheet-wrap:not(.notify-wrap)');
             if (!wrap) return;
-            var desc = root.querySelector('.sheet-desc');
-            if (desc) {
-                desc.textContent = iosBrowser() === 'safari'
-                    ? 'من سفاري، تلات خطوات وبس:'
-                    : 'افتح الموقع في سفاري الأول: اضغط زر المشاركة واختار «فتح في سفاري»، وبعدها: ';
-            }
+            var mode = installMode();
+            var c = sheetContent(mode === 'installed' ? 'installed' : (mode === 'ios' ? 'ios' : 'manual'));
+            var title = wrap.querySelector('h2');
+            var desc = wrap.querySelector('.sheet-desc');
+            var steps = wrap.querySelector('.steps');
+            var note = wrap.querySelector('.sheet-note');
+            if (title) title.textContent = c.title;
+            if (desc) desc.textContent = c.desc;
+            if (steps) steps.innerHTML = c.steps;
+            if (note) { note.innerHTML = c.note; note.hidden = !c.note; }
             sheetReturnFocus = document.activeElement;
             wrap.hidden = false;
             document.body.style.overflow = 'hidden';
-            var close = root.querySelector('.sheet-close');
+            var close = wrap.querySelector('.sheet-close');
             if (close && close.focus) close.focus();
         }
 
@@ -683,9 +739,8 @@
                                 '<span class="install-ico" aria-hidden="true">' + ICON_DOWNLOAD + '</span>' +
                                 '<span class="install-label">ثبّت التطبيق</span>' +
                             '</button>' +
-                            '<button class="install-x" type="button" aria-label="إخفاء زر التثبيت">×</button>' +
+                            '<button class="install-x" type="button" aria-label="إخفاء" hidden>×</button>' +
                         '</div>' +
-                        '<p class="install-note">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
                     '</div>' +
                 '</div>' +
                 '<div class="sheet-wrap" hidden>' +
@@ -699,6 +754,7 @@
                             '<li><span class="step-ico" aria-hidden="true">' + ICON_ADD + '</span><span>اختار <strong>«إضافة إلى الشاشة الرئيسية»</strong> من القايمة.</span></li>' +
                             '<li><span class="step-ico" aria-hidden="true">' + ICON_CHECK + '</span><span>اضغط <strong>«إضافة»</strong> في أعلى الشاشة، وهتلاقي الأيقونة على موبايلك.</span></li>' +
                         '</ol>' +
+                        '<p class="sheet-note" hidden></p>' +
                         '<button class="sheet-close" type="button">تمام</button>' +
                     '</div>' +
                 '</div>' +
@@ -756,7 +812,7 @@
 
             if (t.closest && t.closest('.install-x')) {
                 e.preventDefault();
-                writeInstallPref({ hideUntil: Date.now() + DISMISS_MS });
+                try { window.localStorage.setItem(WHERE_KEY, '1'); } catch (err) {}
                 updateInstall();
                 return;
             }
@@ -964,3 +1020,4 @@
         }
     }
 })();
+

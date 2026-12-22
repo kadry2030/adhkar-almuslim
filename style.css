@@ -196,7 +196,7 @@ body {
 .installbar {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 40;
     display: flex; justify-content: center;
-    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+    padding: 0 12px calc(10px + env(safe-area-inset-bottom));
     pointer-events: none;
 }
 .installbar[hidden] { display: none; }
@@ -204,40 +204,44 @@ body {
     pointer-events: auto;
     display: flex; flex-direction: column; align-items: center;
     max-width: calc(100vw - 24px);
-    padding: 4px 4px 7px;
+    padding: 3px 4px 3px;
     background: #3d7a6c;
     border-radius: 20px;
     box-shadow: 0 10px 28px rgba(37, 31, 33, .24), 0 2px 6px rgba(37, 31, 33, .16);
 }
 .install-row { display: flex; align-items: center; gap: 2px; }
 .install-go {
-    display: inline-flex; align-items: center; gap: 9px;
-    min-height: 46px; padding: 0 14px 0 10px;
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 40px; padding: 0 13px 0 9px;
     border: 0; border-radius: 999px; background: transparent;
-    color: #fff; font: inherit; font-size: 15.5px; font-weight: 700; line-height: 1;
+    color: #fff; font: inherit; font-size: 14.5px; font-weight: 700; line-height: 1;
     cursor: pointer;
 }
 .install-go:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.install-ico { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; }
+.install-ico { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; }
 .install-x {
     width: 36px; height: 36px; margin-inline-end: 2px;
     border: 0; border-radius: 999px;
     background: rgba(255, 255, 255, .18); color: #fff;
     font-size: 17px; line-height: 1; cursor: pointer;
 }
-.install-note {
-    margin: 1px 0 0; padding: 0 8px; max-width: 100%;
-    color: rgba(255, 255, 255, .92);
-    font-size: 12px; line-height: 1.45; text-align: center;
-}
 [data-theme="dark"] .install-box { background: #8ed3bf; }
 [data-theme="dark"] .install-go { color: #06231c; }
 [data-theme="dark"] .install-go:focus-visible { outline-color: #06231c; }
 [data-theme="dark"] .install-x { background: rgba(6, 35, 28, .14); color: #06231c; }
-[data-theme="dark"] .install-note { color: rgba(6, 35, 28, .85); }
+/* installed: the same button, but a quiet note that says where the icon lives */
+.installbar[data-mode="installed"] .install-box {
+    background: var(--card);
+    border: 1px solid var(--hair);
+    box-shadow: var(--shadow);
+    padding: 3px;
+}
+.installbar[data-mode="installed"] .install-go { color: var(--ink-2); font-weight: 600; font-size: 13.5px; padding: 0 12px 0 9px; }
+.installbar[data-mode="installed"] .install-go:focus-visible { outline-color: var(--teal); }
+.installbar[data-mode="installed"] .install-x { background: transparent; color: var(--ink-3); }
 
-/* room at the bottom so the floating block never sits on the last line of content */
-body.install-on .app { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+/* room at the bottom so the floating button never sits on the last line of content */
+body.install-on .app { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
 
 /* ---------- iOS "add to home screen" sheet ---------- */
 .sheet-wrap {
@@ -268,6 +272,11 @@ body.install-on .app { padding-bottom: calc(132px + env(safe-area-inset-bottom))
     background: var(--teal-soft); color: var(--teal);
     display: inline-flex; align-items: center; justify-content: center;
 }
+.sheet-note {
+    margin: -4px 0 16px; padding: 10px 12px; border-radius: 12px;
+    background: var(--teal-soft); color: var(--ink-2); font-size: 13px; line-height: 1.65;
+}
+.sheet-note[hidden] { display: none; }
 .sheet-close {
     width: 100%; min-height: 50px; border: 0; border-radius: 14px;
     background: #3d7a6c; color: #fff;
@@ -326,3 +335,4 @@ body.install-on .app { padding-bottom: calc(132px + env(safe-area-inset-bottom))
 .notify-status { margin: 12px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--gold); }
 [data-theme="dark"] .notify-toggle { background: #2b2d33; }
 [data-theme="dark"] .notify-toggle.on { background: var(--teal); }
+
