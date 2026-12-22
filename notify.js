@@ -37,35 +37,104 @@
         })).catch(function () {});
     }
 
-    function ensureSdk() {
-        if (sdk) return Promise.resolve(sdk);
-        if (loading) return loading;
-        loading = new Promise(function (resolve, reject) {
+    /* نفس اختبار الـloader بتاع OneSignal: لو فشل، السكربت بيسجّل "Incompatible browser" ومش بيحمّل حاجة */
+    function browserSupported() {
+        try {
+            var pushApi = (typeof PushSubscriptionOptions !== 'undefined' &&
+                PushSubscriptionOptions.prototype &&
+                PushSubscriptionOptions.prototype.hasOwnProperty('applicationServerKey'));
+            var safariPush = (typeof window.safari !== 'undefined' && window.safari && window.safari.pushNotification);
+            return !!(pushApi || safariPush);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function log(stage, err) {
+        try {
+            console.warn('[adhkar-notify] stage=' + stage + ' error=' + String((err && err.message) || err || ''));
+        } catch (e) {}
+    }
+
+    var LOAD_TIMEOUT_MS = 15000;
+    var scriptReady = false;
+
+    function startSdk() {
+        return new Promise(function (resolve, reject) {
             var done = false;
+            var timer = null;
+            function fail(err) {
+                if (done) return;
+                done = true;
+                if (timer) window.clearTimeout(timer);
+                reject(err);
+            }
+            function ok(OneSignal) {
+                if (done) return;
+                done = true;
+                if (timer) window.clearTimeout(timer);
+                resolve(OneSignal);
+            }
+
+            function runInit() {
+                window.OneSignalDeferred = window.OneSignalDeferred || [];
+                window.OneSignalDeferred.push(async function (OneSignal) {
+                    scriptReady = true;
+                    try {
+                        await OneSignal.init({
+                            appId: APP_ID,
+                            serviceWorkerPath: 'push/onesignal/OneSignalSDKWorker.js',
+                            serviceWorkerParam: { scope: '/push/onesignal/' },
+                            allowLocalhostAsSecureOrigin: false
+                        });
+                        sdk = OneSignal;
+                        await sync();
+                        ok(OneSignal);
+                    } catch (e) {
+                        var msg = String((e && e.message) || e || '');
+                        if (msg.indexOf('lready') > -1) {   /* اتهيّأ قبل كده في محاولة سابقة */
+                            sdk = OneSignal;
+                            sync();
+                            ok(OneSignal);
+                            return;
+                        }
+                        fail(e);
+                    }
+                });
+            }
+
+            /* على نت الموبايل البطيء الملف ممكن يتأخر؛ مانستناش للأبد */
+            timer = window.setTimeout(function () { fail(new Error('timeout')); }, LOAD_TIMEOUT_MS);
+
+            if (scriptReady) { runInit(); return; }
+
             var tag = document.createElement('script');
             tag.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
             tag.defer = true;
-            tag.onerror = function () { if (!done) { done = true; reject(new Error('sdk')); } };
+            tag.onerror = function () { fail(new Error('script')); };
             document.head.appendChild(tag);
+            runInit();
+        });
+    }
 
-            window.OneSignalDeferred = window.OneSignalDeferred || [];
-            window.OneSignalDeferred.push(async function (OneSignal) {
-                try {
-                    await OneSignal.init({
-                        appId: APP_ID,
-                        serviceWorkerPath: 'push/onesignal/OneSignalSDKWorker.js',
-                        serviceWorkerParam: { scope: '/push/onesignal/' },
-                        allowLocalhostAsSecureOrigin: false
-                    });
-                    sdk = OneSignal;
-                    await sync();
-                    if (!done) { done = true; resolve(OneSignal); }
-                } catch (e) {
-                    if (!done) { done = true; reject(e); }
-                }
-            });
+    function ensureSdk() {
+        if (sdk) return Promise.resolve(sdk);
+        if (loading) return loading;
+        loading = startSdk().then(function (OneSignal) {
+            sdk = OneSignal;
+            return OneSignal;
+        }, function (err) {
+            loading = null;   /* فشل مؤقت؟ المحاولة الجاية تبدأ من الأول */
+            throw err;
         });
         return loading;
+    }
+
+    /* محاولة تانية صامتة قبل ما نقول للزائر إن فيه مشكلة */
+    function withRetry(fn) {
+        return fn().catch(function () {
+            return new Promise(function (r) { window.setTimeout(r, 1200); }).then(fn);
+        });
     }
 
     function set(cat, on) {
@@ -77,7 +146,13 @@
             return sync().then(function () { return { ok: true }; });
         }
 
-        return ensureSdk().then(function (OneSignal) {
+        if (!browserSupported()) {
+            p[cat] = false; save(p);
+            log('browser', 'not supported');
+            return Promise.resolve({ ok: false, reason: 'browser' });
+        }
+
+        return withRetry(ensureSdk).then(function (OneSignal) {
             if (!OneSignal.Notifications || !OneSignal.Notifications.isPushSupported || !OneSignal.Notifications.isPushSupported()) {
                 p[cat] = false; save(p);
                 return { ok: false, reason: 'unsupported' };
@@ -99,9 +174,16 @@
                     .then(function () { return OneSignal.User.addTag(tagOf(cat), '1'); })
                     .then(function () { return { ok: true }; });
             });
-        }).catch(function () {
+        }).catch(function (err) {
             p[cat] = false; save(p);
-            return { ok: false, reason: 'error' };
+            var msg = String((err && err.message) || err || '');
+            var reason = 'init';
+            if (!browserSupported()) reason = 'browser';
+            else if (msg === 'script' || msg === 'timeout') reason = 'load';
+            else if (/service ?worker/i.test(msg)) reason = 'sw';
+            log(reason, msg);
+            try { window.AdhkarNotify.lastError = reason + ': ' + msg; } catch (e) {}
+            return { ok: false, reason: reason };
         });
     }
 
