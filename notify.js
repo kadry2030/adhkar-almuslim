@@ -86,7 +86,12 @@
                 ? Promise.resolve(true)
                 : OneSignal.Notifications.requestPermission();
             return Promise.resolve(ask).then(function (granted) {
-                if (!granted) { p[cat] = false; save(p); return { ok: false, reason: 'denied' }; }
+                if (!granted) {
+                    p[cat] = false; save(p);
+                    var blocked = false;
+                    try { blocked = window.Notification && window.Notification.permission === 'denied'; } catch (e) {}
+                    return { ok: false, reason: blocked ? 'denied' : 'dismissed' };
+                }
                 var opt = (OneSignal.User.PushSubscription.optedIn)
                     ? Promise.resolve()
                     : OneSignal.User.PushSubscription.optIn();
