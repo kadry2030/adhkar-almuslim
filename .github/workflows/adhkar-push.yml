@@ -24,6 +24,10 @@ on:
         description: 'تجربة بدون إرسال (true/false)'
         required: true
         default: 'true'
+      test:
+        description: 'إرسال تجريبي: يضيف كلمة تجربة في نص الرسالة (true/false)'
+        required: true
+        default: 'false'
 
 permissions:
   contents: read
@@ -78,6 +82,9 @@ jobs:
               echo "فئة غير معروفة: $slot"; exit 1
               ;;
           esac
+          if [ "${{ github.event.inputs.test || 'false' }}" = "true" ]; then
+            body="تجربة — $body"
+          fi
           jq -n \
             --arg app "4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb" \
             --arg title "$title" \
