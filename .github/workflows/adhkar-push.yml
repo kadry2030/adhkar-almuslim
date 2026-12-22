@@ -111,6 +111,11 @@ jobs:
           fi
           if [ "$DRY_RUN" = "true" ]; then
             echo "تجربة بدون إرسال (dry run) — مفيش طلب اتبعت"
+            {
+              echo "### تجربة بدون إرسال"
+              echo "- الفئة: ${{ steps.pick.outputs.slot }}"
+              echo "- المفتاح موجود: نعم"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           code=$(curl -sS -o response.json -w '%{http_code}' \
@@ -120,4 +125,10 @@ jobs:
             --data-binary @payload.json)
           echo "HTTP $code"
           jq '{id, recipients, errors, warnings}' response.json 2>/dev/null || cat response.json
+          {
+            echo "### نتيجة الإرسال"
+            echo "- الفئة: ${{ steps.pick.outputs.slot }}"
+            echo "- HTTP: $code"
+            jq -r '"- id: \(.id)\n- recipients: \(.recipients)\n- errors: \(.errors // "none")"' response.json 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" != "200" ]; then exit 1; fi
