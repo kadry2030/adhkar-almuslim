@@ -58,6 +58,7 @@
 
     var LOAD_TIMEOUT_MS = 15000;
     var scriptReady = false;
+    var initError = null;   /* init فشل مرة؟ منعيدهاش في نفس الصفحة */
 
     function startSdk() {
         return new Promise(function (resolve, reject) {
@@ -91,10 +92,13 @@
                         await sync();
                         ok(OneSignal);
                     } catch (e) {
+                        initError = e;
                         fail(e);
                     }
                 });
             }
+
+            if (initError) { fail(initError); return; }
 
             /* على نت الموبايل البطيء الملف ممكن يتأخر؛ مانستناش للأبد */
             timer = window.setTimeout(function () { fail(new Error('timeout')); }, LOAD_TIMEOUT_MS);
@@ -123,16 +127,16 @@
         return loading;
     }
 
-    /* مشكلة إعداد على السيرفر مش هتتحل بإعادة المحاولة، فمنعملش retry عليها */
-    function permanent(err) {
+    /* إعادة المحاولة مفيدة بس لما الملف نفسه ماجاش؛ لو init فشل منعيدهاش */
+    function isLoadError(err) {
         var m = String((err && err.message) || err || '');
-        return /not configured/i.test(m);
+        return m === 'script' || m === 'timeout';
     }
 
     /* محاولة تانية صامتة قبل ما نقول للزائر إن فيه مشكلة */
     function withRetry(fn) {
         return fn().catch(function (err) {
-            if (permanent(err)) throw err;
+            if (!isLoadError(err)) throw err;
             return new Promise(function (r) { window.setTimeout(r, 1200); }).then(fn);
         });
     }
