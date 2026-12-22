@@ -88,6 +88,8 @@
     var ICON_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
     var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
     var ICON_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4 10-10"/></svg>';
+    var SOUND_ON_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.2 9.1a4.1 4.1 0 0 1 0 5.8"/><path d="M17.8 6.6a7.7 7.7 0 0 1 0 10.8"/></svg>';
+    var SOUND_OFF_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.4 9.6l4.4 4.4"/><path d="M19.8 9.6l-4.4 4.4"/></svg>';
 
     /* The browser fires this once, when the app is installable. It has to be caught
        before the first mount, so the listeners live outside createApp. */
@@ -174,7 +176,7 @@
         function readSaved() {
             var raw = null;
             try { raw = store.get(); } catch (e) { raw = null; }
-            var s = { v: 1, day: today(), counts: {}, favs: {}, theme: null };
+            var s = { v: 1, day: today(), counts: {}, favs: {}, theme: null, sound: true };
             if (raw) {
                 try {
                     var p = JSON.parse(raw);
@@ -183,6 +185,7 @@
                         s.favs = p.favs && typeof p.favs === 'object' ? p.favs : {};
                         s.day = p.day || s.day;
                         s.theme = (p.theme === 'dark' || p.theme === 'light') ? p.theme : null;
+                        s.sound = (p.sound === true || p.sound === false) ? p.sound : true;
                     }
                 } catch (e) {}
             }
@@ -192,7 +195,7 @@
 
         function persist() {
             saved.day = today();
-            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, theme: saved.theme || null })); } catch (e) {}
+            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, theme: saved.theme || null, sound: saved.sound !== false })); } catch (e) {}
         }
 
         /* ---------- index for search ---------- */
@@ -233,14 +236,64 @@
         function key(ch, n) { return ch + ':' + n; }
         function getCount(ch, n) { return saved.counts[key(ch, n)] || 0; }
 
+        /* ---------- sound ---------- */
+        var soundOn = true;
+        var sounds = { tap: null, done: null };
+
+        function preloadSounds() {
+            if (sounds.tap || typeof Audio === 'undefined') return;
+            try {
+                sounds.tap = new Audio('tap.wav');
+                sounds.done = new Audio('done.wav');
+                sounds.tap.preload = 'auto';
+                sounds.done.preload = 'auto';
+                sounds.tap.volume = 0.32;
+                sounds.done.volume = 0.28;
+            } catch (e) { sounds.tap = null; sounds.done = null; }
+        }
+
+        /* Only ever called from a tap or a key press, never on load. */
+        function playSound(kind) {
+            if (!soundOn) return;
+            preloadSounds();
+            var a = sounds[kind === 'done' ? 'done' : 'tap'];
+            if (!a) return;
+            try {
+                if (a.readyState > 0 && a.currentTime > 0) a.currentTime = 0;
+                var p = a.play();
+                if (p && p.catch) p.catch(function () {});
+            } catch (e) {}
+        }
+
+        function applySound(on) {
+            soundOn = on !== false;
+            var btn = root.querySelector('.sound-btn');
+            if (!btn) return;
+            btn.innerHTML = soundOn ? SOUND_ON_ICON : SOUND_OFF_ICON;
+            btn.classList.toggle('off', !soundOn);
+            btn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+            btn.setAttribute('aria-label', soundOn ? 'قفل صوت العدّاد' : 'تشغيل صوت العدّاد');
+            btn.setAttribute('title', soundOn ? 'صوت العدّاد: مفتوح' : 'صوت العدّاد: مقفول');
+        }
+
+        function initSound() {
+            if (saved.sound === false) return false;
+            var stored = null;
+            try { stored = window.localStorage.getItem('adhkar.sound'); } catch (e) {}
+            if (stored === 'off') return false;
+            return true;
+        }
+
         function bump(ch, n, max) {
             var k = key(ch, n);
             var cur = saved.counts[k] || 0;
-            if (cur >= max) { saved.counts[k] = 0; } else { saved.counts[k] = cur + 1; }
+            var finished = false;
+            if (cur >= max) { saved.counts[k] = 0; } else { saved.counts[k] = cur + 1; finished = saved.counts[k] >= max; }
             persist();
             var el = root.querySelector('.card[data-key="' + k + '"]');
             if (el) updateCard(el, ch, n, max);
             updateChapterBar();
+            playSound(finished ? 'done' : 'tap');
         }
 
         function resetItem(ch, n) {
@@ -516,7 +569,9 @@
                 '<div class="app">' +
                 '<header class="top"><div class="brand"><h1>أذكار المسلم</h1>' +
                 '<p class="sub">أذكار وأدعية من الكتاب والسنة</p></div>' +
-                '<button class="theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾</button></header>' +
+                '<div class="top-actions">' +
+                '<button class="sound-btn" type="button" aria-label="قفل صوت العدّاد">' + SOUND_ON_ICON + '</button>' +
+                '<button class="theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾</button></div></header>' +
                 '<div class="searchwrap"><input class="search" type="search" inputmode="search" placeholder="ابحث في الأذكار أو الأقسام" aria-label="بحث" autocomplete="off" spellcheck="false">' +
                 '<button class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button></div>' +
                 '<main id="view"></main>' +
@@ -625,6 +680,17 @@
                 return;
             }
 
+            if (t.closest && t.closest('.sound-btn')) {
+                e.preventDefault();
+                var wantSound = !soundOn;
+                saved.sound = wantSound;
+                persist();
+                try { window.localStorage.setItem('adhkar.sound', wantSound ? 'on' : 'off'); } catch (e2) {}
+                applySound(wantSound);
+                if (wantSound) playSound('tap');
+                return;
+            }
+
             if (t.closest && t.closest('.theme-btn')) {
                 var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
                 applyTheme(next);
@@ -706,6 +772,8 @@
         function mount() {
             applyTheme(initTheme());
             shell();
+            applySound(initSound());
+            preloadSounds();
             render();
             applyTheme(currentTheme);
             installWatchers.push(updateInstall);
@@ -768,3 +836,4 @@
         }
     }
 })();
+

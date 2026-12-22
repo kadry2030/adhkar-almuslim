@@ -34,6 +34,7 @@ html[data-theme="dark"], html[data-theme="dark"] body { background: #08090a; col
 [data-theme="dark"] .search::placeholder { color: #8d8781; }
 [data-theme="dark"] .search:focus { border-color: #8ed3bf; box-shadow: 0 0 0 3px rgba(142, 211, 191, .18); }
 [data-theme="dark"] .theme-btn,
+[data-theme="dark"] .sound-btn,
 [data-theme="dark"] .back,
 [data-theme="dark"] .chip,
 [data-theme="dark"] .row,
@@ -77,6 +78,15 @@ body {
     border: 1px solid var(--hair); background: var(--card); color: var(--ink);
     font-size: 19px; line-height: 1; cursor: pointer;
 }
+.top-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.sound-btn {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 14px; padding: 0;
+    border: 1px solid var(--hair); background: var(--card); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.sound-btn svg { display: block; }
+.sound-btn.off { color: var(--ink-2); }
+.sound-btn:active { transform: scale(.96); }
 
 /* ---------- search ---------- */
 .searchwrap { position: relative; margin: 10px 0 12px; }
@@ -283,3 +293,4 @@ body.install-on .app { padding-bottom: calc(132px + env(safe-area-inset-bottom))
     .brand h1 { font-size: 30px; }
     .dhikr { font-size: 21px; }
 }
+
