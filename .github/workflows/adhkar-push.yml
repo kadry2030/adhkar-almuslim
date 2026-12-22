@@ -1,0 +1,119 @@
+# تنبيهات أذكار الصباح والمساء والنوم لمستخدمي azkarak.com
+# كل تنبيه بيروح بس للناس اللي فعّلت الفئة دي في الموقع (tags: adhkar_morning / adhkar_evening / adhkar_sleep).
+# مفيش إرسال لأي حد تاني: الفلتر على الـtag نفسه، ومفيش استهداف لـ"Subscribed Users".
+#
+# التوقيت: القاهرة UTC+2 شتاءً وUTC+3 صيفاً (التوقيت الصيفي المصري)، فكل ميعاد له كرونين
+# والجوب بيحسب ساعة القاهرة بنفسه ويبعت بس لو الميعاد صح — كده التوقيت الصيفي مش بيزحّ الميعاد.
+name: Adhkar push
+
+on:
+  schedule:
+    - cron: '30 4 * * *'   # 06:30 القاهرة (UTC+2)
+    - cron: '30 3 * * *'   # 06:30 القاهرة (UTC+3)
+    - cron: '0 14 * * *'   # 16:00 القاهرة (UTC+2)
+    - cron: '0 13 * * *'   # 16:00 القاهرة (UTC+3)
+    - cron: '0 20 * * *'   # 22:00 القاهرة (UTC+2)
+    - cron: '0 19 * * *'   # 22:00 القاهرة (UTC+3)
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'الفئة: morning / evening / sleep (أو auto لاختيارها من الساعة)'
+        required: true
+        default: 'auto'
+      dry_run:
+        description: 'تجربة بدون إرسال (true/false)'
+        required: true
+        default: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: اختيار الفئة
+        id: pick
+        run: |
+          set -euo pipefail
+          slot="${{ github.event.inputs.slot || 'auto' }}"
+          if [ "$slot" = "auto" ]; then
+            now=$(TZ=Africa/Cairo date +%H:%M)
+            mins=$((10#${now%%:*} * 60 + 10#${now##*:}))
+            slot=""
+            if [ "$mins" -ge 390 ] && [ "$mins" -lt 435 ]; then slot=morning; fi
+            if [ "$mins" -ge 960 ] && [ "$mins" -lt 1005 ]; then slot=evening; fi
+            if [ "$mins" -ge 1320 ] && [ "$mins" -lt 1365 ]; then slot=sleep; fi
+            echo "Cairo time now: $now"
+          fi
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          if [ -z "$slot" ]; then echo "مفيش ميعاد مطابق — مفيش إرسال"; fi
+
+      - name: بناء الرسالة
+        if: steps.pick.outputs.slot != ''
+        id: payload
+        run: |
+          set -euo pipefail
+          slot="${{ steps.pick.outputs.slot }}"
+          case "$slot" in
+            morning)
+              title="أذكار الصباح"
+              body="صباح الخير — حان وقت أذكار الصباح. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/27"
+              tag="adhkar_morning"
+              ;;
+            evening)
+              title="أذكار المساء"
+              body="حان وقت أذكار المساء. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/133"
+              tag="adhkar_evening"
+              ;;
+            sleep)
+              title="أذكار النوم"
+              body="قبل ما تنام، خد دقايق لأذكار النوم. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/28"
+              tag="adhkar_sleep"
+              ;;
+            *)
+              echo "فئة غير معروفة: $slot"; exit 1
+              ;;
+          esac
+          jq -n \
+            --arg app "4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb" \
+            --arg title "$title" \
+            --arg body "$body" \
+            --arg url "$url" \
+            --arg tag "$tag" \
+            '{
+              app_id: $app,
+              headings: { ar: $title, en: $title },
+              contents: { ar: $body, en: $body },
+              url: $url,
+              chrome_web_icon: "https://azkarak.com/icon-256.png",
+              filters: [ { field: "tag", key: $tag, relation: "=", value: "1" } ]
+            }' > payload.json
+          echo "--- الرسالة ---"
+          jq '{headings, contents, url, filters}' payload.json
+
+      - name: إرسال
+        if: steps.pick.outputs.slot != ''
+        env:
+          ONESIGNAL_REST_KEY: ${{ secrets.ONESIGNAL_REST_KEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ONESIGNAL_REST_KEY:-}" ]; then
+            echo "السر ONESIGNAL_REST_KEY مش موجود في الريبو"; exit 1
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "تجربة بدون إرسال (dry run) — مفيش طلب اتبعت"
+            exit 0
+          fi
+          code=$(curl -sS -o response.json -w '%{http_code}' \
+            -X POST https://api.onesignal.com/notifications \
+            -H "Authorization: Key $ONESIGNAL_REST_KEY" \
+            -H "Content-Type: application/json" \
+            --data-binary @payload.json)
+          echo "HTTP $code"
+          jq '{id, recipients, errors, warnings}' response.json 2>/dev/null || cat response.json
+          if [ "$code" != "200" ]; then exit 1; fi
