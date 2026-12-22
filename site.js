@@ -464,8 +464,11 @@
                 if (!res || !res.ok) {
                     if (res && res.reason === 'denied') setNotifyStatus('التنبيهات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع في المتصفح وفعّل الإشعارات.');
                     else if (res && res.reason === 'dismissed') setNotifyStatus('مفيش موافقة على التنبيهات. جرّب تاني واختار «السماح».');
-                    else if (res && res.reason === 'unsupported') setNotifyStatus('المتصفح ده مش بيدعم التنبيهات. على الآيفون: ضيف الموقع للشاشة الرئيسية وافتحه من الأيقونة.');
-                    else setNotifyStatus('مش قادرين نشغّل التنبيهات دلوقتي. جرّب تاني بعد شوية.');
+                    else if (res && res.reason === 'browser') setNotifyStatus('المتصفح ده مش بيدعم التنبيهات. جرّب كروم أو حدّث المتصفح. (كود 1)');
+                    else if (res && res.reason === 'load') setNotifyStatus('مش قادرين نحمّل التنبيهات، يمكن مانع إعلانات أو نت ضعيف. جرّب تاني. (كود 2)');
+                    else if (res && res.reason === 'sw') setNotifyStatus('التنبيهات مش راضية تتفعّل على المتصفح ده. جرّب تاني أو افتح الموقع من كروم. (كود 3)');
+                    else if (res && res.reason === 'unsupported') setNotifyStatus('المتصفح ده مش بيدعم التنبيهات. على الآيفون: ضيف الموقع للشاشة الرئيسية وافتحه من الأيقونة. (كود 1)');
+                    else setNotifyStatus('التنبيهات لسه بتتظبط على الموقع. جرّب تاني بعد شوية. (كود 4)');
                 }
             }, function () {
                 settled = true;
