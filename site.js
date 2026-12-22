@@ -447,17 +447,29 @@
             var job = (window.AdhkarNotify && window.AdhkarNotify.set)
                 ? window.AdhkarNotify.set(cat, want)
                 : Promise.resolve({ ok: false, reason: 'error' });
+            /* لو الزائر ساب رسالة المتصفح من غير ما يرد، الزرار مايفضلش مقفول */
+            var settled = false;
+            var guard = window.setTimeout(function () {
+                if (settled) return;
+                btn.disabled = false;
+                setNotifyStatus('لسه مستنيين موافقتك على التنبيهات من المتصفح.');
+            }, 25000);
             job.then(function (res) {
+                settled = true;
+                window.clearTimeout(guard);
                 btn.disabled = false;
                 var on = !!(res && res.ok) && want;
                 btn.classList.toggle('on', on);
                 btn.setAttribute('aria-checked', on ? 'true' : 'false');
                 if (!res || !res.ok) {
                     if (res && res.reason === 'denied') setNotifyStatus('التنبيهات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع في المتصفح وفعّل الإشعارات.');
+                    else if (res && res.reason === 'dismissed') setNotifyStatus('مفيش موافقة على التنبيهات. جرّب تاني واختار «السماح».');
                     else if (res && res.reason === 'unsupported') setNotifyStatus('المتصفح ده مش بيدعم التنبيهات. على الآيفون: ضيف الموقع للشاشة الرئيسية وافتحه من الأيقونة.');
                     else setNotifyStatus('مش قادرين نشغّل التنبيهات دلوقتي. جرّب تاني بعد شوية.');
                 }
             }, function () {
+                settled = true;
+                window.clearTimeout(guard);
                 btn.disabled = false;
                 setNotifyStatus('مش قادرين نشغّل التنبيهات دلوقتي. جرّب تاني بعد شوية.');
             });
@@ -949,4 +961,3 @@
         }
     }
 })();
-
