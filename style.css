@@ -34,6 +34,7 @@ html[data-theme="dark"], html[data-theme="dark"] body { background: #08090a; col
 [data-theme="dark"] .search::placeholder { color: #8d8781; }
 [data-theme="dark"] .search:focus { border-color: #8ed3bf; box-shadow: 0 0 0 3px rgba(142, 211, 191, .18); }
 [data-theme="dark"] .theme-btn,
+[data-theme="dark"] .notify-btn,
 [data-theme="dark"] .sound-btn,
 [data-theme="dark"] .back,
 [data-theme="dark"] .chip,
@@ -294,3 +295,34 @@ body.install-on .app { padding-bottom: calc(132px + env(safe-area-inset-bottom))
     .dhikr { font-size: 21px; }
 }
 
+/* ---------- تنبيهات الأذكار ---------- */
+.notify-btn {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 14px; padding: 0;
+    border: 1px solid var(--hair); background: var(--card); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.notify-btn svg { display: block; }
+.notify-btn:active { transform: scale(.96); }
+
+.notify-list { margin: 14px 0 4px; border: 1px solid var(--hair); border-radius: 16px; overflow: hidden; }
+.notify-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; }
+.notify-row + .notify-row { border-top: 1px solid var(--hair); }
+.notify-txt { display: flex; flex-direction: column; gap: 2px; }
+.notify-name { font-size: 16px; color: var(--ink); }
+.notify-time { font-size: 13px; color: var(--ink-3); }
+.notify-toggle {
+    position: relative; flex: 0 0 auto; width: 50px; height: 30px; padding: 0;
+    border-radius: 99px; border: 1px solid transparent; background: rgba(37, 31, 33, .14);
+    cursor: pointer; transition: background .18s ease;
+}
+.notify-toggle .knob {
+    position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(20, 16, 18, .28);
+    transition: transform .18s ease;
+}
+.notify-toggle.on { background: var(--teal); }
+.notify-toggle.on .knob { transform: translateX(-20px); }
+.notify-toggle:disabled { opacity: .5; }
+.notify-status { margin: 12px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--gold); }
+[data-theme="dark"] .notify-toggle { background: #2b2d33; }
+[data-theme="dark"] .notify-toggle.on { background: var(--teal); }

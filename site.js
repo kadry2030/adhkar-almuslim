@@ -88,6 +88,7 @@
     var ICON_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
     var ICON_ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
     var ICON_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4 10-10"/></svg>';
+    var ICON_BELL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>';
     var SOUND_ON_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.2 9.1a4.1 4.1 0 0 1 0 5.8"/><path d="M17.8 6.6a7.7 7.7 0 0 1 0 10.8"/></svg>';
     var SOUND_OFF_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 9.4h3.1L11.6 5.7v12.6L7.3 14.6H4.2z"/><path d="M15.4 9.6l4.4 4.4"/><path d="M19.8 9.6l-4.4 4.4"/></svg>';
 
@@ -294,6 +295,9 @@
             if (el) updateCard(el, ch, n, max);
             updateChapterBar();
             playSound(finished ? 'done' : 'tap');
+            if (finished) {
+                try { window.dispatchEvent(new CustomEvent('adhkar:dhikr-done')); } catch (e) {}
+            }
         }
 
         function resetItem(ch, n) {
@@ -384,8 +388,83 @@
 
         var sheetReturnFocus = null;
 
+        /* ---------- تنبيهات الأذكار ---------- */
+        function notifyPrefs() {
+            try {
+                if (window.AdhkarNotify && window.AdhkarNotify.prefs) return window.AdhkarNotify.prefs();
+            } catch (e) {}
+            return {};
+        }
+
+        function notifyRow(cat, label, time) {
+            var on = notifyPrefs()[cat] === true;
+            return '<div class="notify-row">' +
+                '<div class="notify-txt"><span class="notify-name">' + label + '</span>' +
+                '<span class="notify-time">' + time + '</span></div>' +
+                '<button class="notify-toggle' + (on ? ' on' : '') + '" type="button" role="switch"' +
+                ' data-notify="' + cat + '" aria-checked="' + (on ? 'true' : 'false') + '"' +
+                ' aria-label="تنبيه ' + label + '"><span class="knob"></span></button>' +
+                '</div>';
+        }
+
+        function setNotifyStatus(text) {
+            var el = root.querySelector('.notify-status');
+            if (!el) return;
+            el.textContent = text || '';
+            el.hidden = !text;
+        }
+
+        function openNotify() {
+            var wrap = root.querySelector('.notify-wrap');
+            if (!wrap) return;
+            sheetReturnFocus = document.activeElement;
+            wrap.hidden = false;
+            document.body.style.overflow = 'hidden';
+            setNotifyStatus('');
+            /* بنحمّل SDK هنا بس — الزائر اللي فتح اللوحة ناوي يستخدم التنبيهات،
+               والتحميل بدري بيخلّي طلب الإذن يطلع من نفس لمسة الزرار. */
+            if (window.AdhkarNotify && window.AdhkarNotify.warm) window.AdhkarNotify.warm();
+            var close = wrap.querySelector('.sheet-close');
+            if (close && close.focus) close.focus();
+        }
+
+        function closeNotify() {
+            var wrap = root.querySelector('.notify-wrap');
+            if (!wrap || wrap.hidden) return;
+            wrap.hidden = true;
+            document.body.style.overflow = '';
+            if (sheetReturnFocus && sheetReturnFocus.focus) {
+                try { sheetReturnFocus.focus(); } catch (e) {}
+            }
+            sheetReturnFocus = null;
+        }
+
+        function toggleNotify(btn) {
+            var cat = btn.getAttribute('data-notify');
+            var want = !btn.classList.contains('on');
+            btn.disabled = true;
+            setNotifyStatus('');
+            var job = (window.AdhkarNotify && window.AdhkarNotify.set)
+                ? window.AdhkarNotify.set(cat, want)
+                : Promise.resolve({ ok: false, reason: 'error' });
+            job.then(function (res) {
+                btn.disabled = false;
+                var on = !!(res && res.ok) && want;
+                btn.classList.toggle('on', on);
+                btn.setAttribute('aria-checked', on ? 'true' : 'false');
+                if (!res || !res.ok) {
+                    if (res && res.reason === 'denied') setNotifyStatus('التنبيهات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع في المتصفح وفعّل الإشعارات.');
+                    else if (res && res.reason === 'unsupported') setNotifyStatus('المتصفح ده مش بيدعم التنبيهات. على الآيفون: ضيف الموقع للشاشة الرئيسية وافتحه من الأيقونة.');
+                    else setNotifyStatus('مش قادرين نشغّل التنبيهات دلوقتي. جرّب تاني بعد شوية.');
+                }
+            }, function () {
+                btn.disabled = false;
+                setNotifyStatus('مش قادرين نشغّل التنبيهات دلوقتي. جرّب تاني بعد شوية.');
+            });
+        }
+
         function openSheet() {
-            var wrap = root.querySelector('.sheet-wrap');
+            var wrap = root.querySelector('.sheet-wrap:not(.notify-wrap)');
             if (!wrap) return;
             var desc = root.querySelector('.sheet-desc');
             if (desc) {
@@ -401,7 +480,7 @@
         }
 
         function closeSheet() {
-            var wrap = root.querySelector('.sheet-wrap');
+            var wrap = root.querySelector('.sheet-wrap:not(.notify-wrap)');
             if (!wrap || wrap.hidden) return;
             wrap.hidden = true;
             document.body.style.overflow = '';
@@ -412,7 +491,7 @@
         }
 
         function onDocKey(e) {
-            if (e.key === 'Escape' || e.key === 'Esc') closeSheet();
+            if (e.key === 'Escape' || e.key === 'Esc') { closeSheet(); closeNotify(); }
         }
 
         /* ---------- views ---------- */
@@ -570,6 +649,7 @@
                 '<header class="top"><div class="brand"><h1>أذكار المسلم</h1>' +
                 '<p class="sub">أذكار وأدعية من الكتاب والسنة</p></div>' +
                 '<div class="top-actions">' +
+                '<button class="notify-btn" type="button" aria-label="تنبيهات الأذكار" aria-haspopup="dialog">' + ICON_BELL + '</button>' +
                 '<button class="sound-btn" type="button" aria-label="قفل صوت العدّاد">' + SOUND_ON_ICON + '</button>' +
                 '<button class="theme-btn" type="button" aria-label="تبديل الوضع الليلي">☾</button></div></header>' +
                 '<div class="searchwrap"><input class="search" type="search" inputmode="search" placeholder="ابحث في الأذكار أو الأقسام" aria-label="بحث" autocomplete="off" spellcheck="false">' +
@@ -604,6 +684,21 @@
                             '<li><span class="step-ico" aria-hidden="true">' + ICON_ADD + '</span><span>اختار <strong>«إضافة إلى الشاشة الرئيسية»</strong> من القايمة.</span></li>' +
                             '<li><span class="step-ico" aria-hidden="true">' + ICON_CHECK + '</span><span>اضغط <strong>«إضافة»</strong> في أعلى الشاشة، وهتلاقي الأيقونة على موبايلك.</span></li>' +
                         '</ol>' +
+                        '<button class="sheet-close" type="button">تمام</button>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="sheet-wrap notify-wrap" hidden>' +
+                    '<div class="sheet-bd" aria-hidden="true"></div>' +
+                    '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="notify-title">' +
+                        '<div class="sheet-grab" aria-hidden="true"></div>' +
+                        '<h2 id="notify-title">تنبيهات الأذكار</h2>' +
+                        '<p class="sheet-desc">اختار اللي تحب ننبّهك بيه كل يوم. تقدر تقفل أي واحدة في أي وقت.</p>' +
+                        '<div class="notify-list">' +
+                            notifyRow('morning', 'أذكار الصباح', '٦:٣٠ ص') +
+                            notifyRow('evening', 'أذكار المساء', '٤:٠٠ م') +
+                            notifyRow('sleep', 'أذكار النوم', '١٠:٠٠ م') +
+                        '</div>' +
+                        '<p class="notify-status" hidden></p>' +
                         '<button class="sheet-close" type="button">تمام</button>' +
                     '</div>' +
                 '</div>';
@@ -648,6 +743,24 @@
                 e.preventDefault();
                 writeInstallPref({ hideUntil: Date.now() + DISMISS_MS });
                 updateInstall();
+                return;
+            }
+
+            if (t.closest && t.closest('.notify-btn')) {
+                e.preventDefault();
+                openNotify();
+                return;
+            }
+
+            if (t.closest && t.closest('.notify-toggle')) {
+                e.preventDefault();
+                toggleNotify(t.closest('.notify-toggle'));
+                return;
+            }
+
+            if (t.closest && t.closest('.notify-wrap') && (t.closest('.sheet-close') || t.closest('.sheet-bd'))) {
+                e.preventDefault();
+                closeNotify();
                 return;
             }
 
