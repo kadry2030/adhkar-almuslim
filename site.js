@@ -377,6 +377,7 @@
             if (label) label.textContent = installed ? 'الأيقونة على الشاشة الرئيسية' : 'ثبّت التطبيق';
             if (ico) ico.innerHTML = installed ? ICON_HOME : ICON_DOWNLOAD;
             if (x) x.hidden = !installed;
+            if (!show) setAway(false);
             document.body.classList.toggle('install-on', show);
         }
 
@@ -397,6 +398,50 @@
                 });
             }
             updateInstall();
+        }
+
+        /* The button steps aside while you scroll down or tap through a dhikr, and
+           comes back when you scroll up or stop. Top and bottom of the page keep it. */
+        var away = false;
+        var awayTimer = null;
+        var lastY = 0;
+        var acc = 0;
+
+        function setAway(next) {
+            if (away === next) return;
+            away = next;
+            var slot = root.querySelector('.installbar');
+            if (slot) slot.classList.toggle('away', next);
+        }
+
+        function comeBack(delay) {
+            if (awayTimer) clearTimeout(awayTimer);
+            awayTimer = setTimeout(function () { awayTimer = null; setAway(false); }, delay);
+        }
+
+        function onScroll() {
+            var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+            var vh = window.innerHeight || 0;
+            var docH = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+            var delta = y - lastY;
+            lastY = y;
+            if (y <= 48 || y + vh >= docH - 48) {          /* top or bottom: always there */
+                acc = 0;
+                if (awayTimer) { clearTimeout(awayTimer); awayTimer = null; }
+                setAway(false);
+                return;
+            }
+            if ((delta > 0 && acc < 0) || (delta < 0 && acc > 0)) acc = 0;   /* direction flipped */
+            acc += delta;
+            if (acc > 12) setAway(true);
+            else if (acc < -12) setAway(false);
+            comeBack(420);                                  /* stopped scrolling */
+        }
+
+        /* A tap on a card is someone counting: keep the button out of the way. */
+        function countingQuiet() {
+            setAway(true);
+            comeBack(2200);
         }
 
         var sheetReturnFocus = null;
@@ -919,6 +964,7 @@
             var cardEl = t.closest ? t.closest('.card') : null;
             if (cardEl) {
                 e.preventDefault();
+                countingQuiet();
                 bump(parseInt(cardEl.getAttribute('data-ch'), 10), parseInt(cardEl.getAttribute('data-n'), 10), parseInt(cardEl.getAttribute('data-max'), 10));
                 return;
             }
@@ -935,6 +981,7 @@
             var card = e.target.closest ? e.target.closest('.card') : null;
             if (!card) return;
             e.preventDefault();
+            countingQuiet();
             bump(parseInt(card.getAttribute('data-ch'), 10), parseInt(card.getAttribute('data-n'), 10), parseInt(card.getAttribute('data-max'), 10));
         }
 
@@ -966,6 +1013,8 @@
             root.addEventListener('click', onClick);
             root.addEventListener('keydown', onKeyDown);
             root.addEventListener('input', onInput);
+            lastY = window.pageYOffset || 0;
+            window.addEventListener('scroll', onScroll, { passive: true });
             if (useHash) window.addEventListener('hashchange', onHashChange);
             if (useHash && window.location.hash) { state.route = parseHash(); render(); }
         }
@@ -979,6 +1028,8 @@
             root.removeEventListener('click', onClick);
             root.removeEventListener('keydown', onKeyDown);
             root.removeEventListener('input', onInput);
+            window.removeEventListener('scroll', onScroll);
+            if (awayTimer) { clearTimeout(awayTimer); awayTimer = null; }
             if (useHash) window.removeEventListener('hashchange', onHashChange);
             root.innerHTML = '';
         }
