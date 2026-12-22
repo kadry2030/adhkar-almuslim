@@ -98,12 +98,16 @@ jobs:
       - name: إرسال
         if: steps.pick.outputs.slot != ''
         env:
-          ONESIGNAL_REST_KEY: ${{ secrets.ONESIGNAL_REST_KEY }}
+          KEY_WITH_UNDERSCORES: ${{ secrets.ONESIGNAL_REST_KEY }}
+          KEY_PLAIN: ${{ secrets.ONESIGNALRESTKEY }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail
-          if [ -z "${ONESIGNAL_REST_KEY:-}" ]; then
-            echo "السر ONESIGNAL_REST_KEY مش موجود في الريبو"; exit 1
+          ONESIGNAL_REST_KEY="${KEY_WITH_UNDERSCORES:-}"
+          if [ -z "$ONESIGNAL_REST_KEY" ]; then ONESIGNAL_REST_KEY="${KEY_PLAIN:-}"; fi
+          if [ -z "$ONESIGNAL_REST_KEY" ]; then
+            echo "مفيش مفتاح: محتاجين سر باسم ONESIGNAL_REST_KEY أو ONESIGNALRESTKEY في Settings ← Secrets and variables ← Actions"
+            exit 1
           fi
           if [ "$DRY_RUN" = "true" ]; then
             echo "تجربة بدون إرسال (dry run) — مفيش طلب اتبعت"
