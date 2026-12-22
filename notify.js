@@ -91,13 +91,6 @@
                         await sync();
                         ok(OneSignal);
                     } catch (e) {
-                        var msg = String((e && e.message) || e || '');
-                        if (msg.indexOf('lready') > -1) {   /* اتهيّأ قبل كده في محاولة سابقة */
-                            sdk = OneSignal;
-                            sync();
-                            ok(OneSignal);
-                            return;
-                        }
                         fail(e);
                     }
                 });
@@ -130,9 +123,16 @@
         return loading;
     }
 
+    /* مشكلة إعداد على السيرفر مش هتتحل بإعادة المحاولة، فمنعملش retry عليها */
+    function permanent(err) {
+        var m = String((err && err.message) || err || '');
+        return /not configured/i.test(m);
+    }
+
     /* محاولة تانية صامتة قبل ما نقول للزائر إن فيه مشكلة */
     function withRetry(fn) {
-        return fn().catch(function () {
+        return fn().catch(function (err) {
+            if (permanent(err)) throw err;
             return new Promise(function (r) { window.setTimeout(r, 1200); }).then(fn);
         });
     }
