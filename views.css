@@ -166,25 +166,6 @@ body:not([data-tab="home"]) .foot { display: none; }
     .tas-btn svg.ring .val { transition: none; }
 }
 
-/* ---------- بطاقة حاسبة الزكاة في الرئيسية ---------- */
-.tool-card {
-    display: flex; align-items: center; gap: 12px; margin: 2px 0 14px;
-    padding: 13px 14px; text-decoration: none; color: var(--ink);
-    background: var(--card); border: 1px solid var(--hair); border-radius: 16px;
-    box-shadow: var(--shadow);
-}
-.tool-card:active { background: var(--teal-soft); }
-.tool-card .tc-ico {
-    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: var(--teal-soft); color: var(--teal);
-}
-.tool-card .tc-ico svg { width: 22px; height: 22px; }
-.tool-card .tc-txt { flex: 1 1 auto; min-width: 0; }
-.tool-card .tc-txt b { display: block; font-size: 15px; font-weight: 700; }
-.tool-card .tc-txt span { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
-.tool-card .dots { flex: 0 0 auto; color: var(--ink-3); font-size: 18px; }
-
 /* ---------- حاسبة الزكاة ---------- */
 .zk-intro { margin: 0 2px 14px; color: var(--ink-2); font-size: 13.5px; line-height: 1.75; }
 
@@ -267,3 +248,45 @@ body:not([data-tab="home"]) .foot { display: none; }
 [data-theme="dark"] .zk-out { background: #14312b; }
 [data-theme="dark"] .zk-out.none { background: transparent; }
 [data-theme="dark"] .tool-card { box-shadow: none; }
+
+/* ---------- الشريط السفلي بقى خمس أيتمز: تصغير محسوب عشان الكلام مايتقطعش ---------- */
+.tabbar { padding-inline: 2px; }
+.tab { font-size: 10.5px; gap: 2px; padding: 6px 1px 5px; white-space: nowrap; }
+.tab svg { width: 21px; height: 21px; }
+.tab .tab-ico { width: 34px; height: 24px; border-radius: 8px; }
+@media (min-width: 400px) { .tab { font-size: 11px; } }
+
+/* ---------- اتجاه القبلة ---------- */
+.qb-wrap { text-align: center; }
+.qb-dial { width: min(78vw, 300px); margin: 2px auto 6px; }
+.qb-svg { width: 100%; height: auto; display: block; }
+.qb-ring { fill: var(--card); stroke: var(--hair); stroke-width: 1.5; }
+.qb-tk { stroke: var(--ink-3); stroke-width: 1; opacity: .45; }
+.qb-tk-major { stroke: var(--ink-2); stroke-width: 2; opacity: .75; }
+.qb-lbl { fill: var(--ink-2); font-family: var(--ui); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: middle; }
+.qb-lbl-n { fill: var(--teal); }
+.qb-arrow { fill: var(--teal); }
+.qb-hub { fill: var(--ink); }
+.qb-deg { margin: 2px 0 0; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qb-deg b { color: var(--teal); }
+.qb-sub { margin: 5px 2px 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.qb-sub b { color: var(--ink); }
+.qb-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 14px 0 4px; }
+
+.qb-btn {
+    font: inherit; font-size: 14px; font-weight: 700; padding: 11px 18px; cursor: pointer;
+    color: var(--teal); background: var(--teal-soft); border: 1px solid var(--teal); border-radius: 12px;
+}
+.qb-btn:active { transform: scale(.98); }
+.qb-btn-sm { font-size: 13px; padding: 9px 14px; }
+.qb-btn-ghost { color: var(--ink-2); background: var(--card); border-color: var(--hair); }
+
+.qb-ask-txt { margin: 14px 0 12px; font-size: 14px; line-height: 1.8; }
+.qb-alt { margin-top: 16px; border-top: 1px solid var(--hair); padding-top: 12px; }
+.qb-alt-lbl { margin: 10px 0 6px; font-size: 12.5px; color: var(--ink-3); }
+.qb-alt-row { display: flex; gap: 8px; align-items: center; }
+.qb-city { flex: 1 1 auto; min-width: 0; }
+.qb-coord { flex: 1 1 0; width: auto; min-width: 0; }
+
+[data-theme="dark"] .qb-btn { background: #14312b; border-color: #8ed3bf; color: #8ed3bf; }
+[data-theme="dark"] .qb-btn-ghost { background: #16171a; border-color: #2b2d33; color: #c2bdb6; }
