@@ -291,8 +291,12 @@
             if (!useHash) return; /* a copy mounted in a host page must not report */
             if (route === trackedRoute) return;
             trackedRoute = route;
+            /* Deep links to a single dhikr (#/c/27/3) count as a view of their chapter,
+               so the chapter numbers are not split over every item. */
+            var cm = route.match(/^\/c\/(\d+)/);
+            var path = cm ? '/c/' + cm[1] : route;
             gaEvent('page_view', {
-                page_location: (window.location.origin || 'https://azkarak.com') + route,
+                page_location: (window.location.origin || 'https://azkarak.com') + path,
                 page_title: routeTitle(route)
             });
         }
