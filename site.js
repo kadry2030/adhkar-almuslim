@@ -179,7 +179,7 @@
         function readSaved() {
             var raw = null;
             try { raw = store.get(); } catch (e) { raw = null; }
-            var s = { v: 1, day: today(), counts: {}, favs: {}, theme: null, sound: true };
+            var s = { v: 1, day: today(), counts: {}, favs: {}, celebrated: {}, theme: null, sound: true };
             if (raw) {
                 try {
                     var p = JSON.parse(raw);
@@ -189,6 +189,7 @@
                         s.day = p.day || s.day;
                         s.theme = (p.theme === 'dark' || p.theme === 'light') ? p.theme : null;
                         s.sound = (p.sound === true || p.sound === false) ? p.sound : true;
+                        s.celebrated = (p.celebrated && typeof p.celebrated === 'object') ? p.celebrated : {};
                     }
                 } catch (e) {}
             }
@@ -198,7 +199,7 @@
 
         function persist() {
             saved.day = today();
-            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, theme: saved.theme || null, sound: saved.sound !== false })); } catch (e) {}
+            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, celebrated: saved.celebrated || {}, theme: saved.theme || null, sound: saved.sound !== false })); } catch (e) {}
         }
 
         /* ---------- index for search ---------- */
@@ -217,12 +218,6 @@
         function parseHash() {
             var h = (window.location.hash || '').replace(/^#/, '');
             return h || '/';
-        }
-
-        function tabOf(route) {
-            if (route === '/tasbih') return 'tasbih';
-            if (route === '/prayer') return 'prayer';
-            return 'home';
         }
 
         function navigate(route, push) {
@@ -305,6 +300,14 @@
             playSound(finished ? 'done' : 'tap');
             if (finished) {
                 try { window.dispatchEvent(new CustomEvent('adhkar:dhikr-done')); } catch (e) {}
+                try {
+                    var chObj = byId[String(ch)];
+                    if (chObj && chapterDone(chObj) && saved.celebrated[ch] !== today()) {
+                        saved.celebrated[ch] = today();
+                        persist();
+                        celebrate(chObj);
+                    }
+                } catch (e) {}
             }
         }
 
@@ -347,6 +350,63 @@
             bar.style.width = Math.round((done / c.items.length) * 100) + '%';
             var label = root.querySelector('.chapter-meta');
             if (label) label.textContent = c.items.length + ' ذكرًا · أتممت ' + done;
+        }
+
+        /* ---------- احتفال إتمام القسم ---------- */
+        /* بيطلع مرة واحدة بس في اليوم لكل قسم، ولما آخر ذكر فيه يتم بالفعل. */
+        function chapterDone(c) {
+            if (!c || !c.items || !c.items.length) return false;
+            for (var i = 0; i < c.items.length; i++) {
+                if (getCount(c.id, c.items[i].n) < c.items[i].count) return false;
+            }
+            return true;
+        }
+
+        var cheerTimer = null;
+        var cheerReturnFocus = null;
+        var CHEER_CHECK = '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+
+        function cheerEl() {
+            return root.querySelector('.cheer-wrap');
+        }
+
+        function closeCheer() {
+            var wrap = cheerEl();
+            if (cheerTimer) { clearTimeout(cheerTimer); cheerTimer = null; }
+            if (!wrap) return;
+            if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+            if (cheerReturnFocus && cheerReturnFocus.focus) {
+                try { cheerReturnFocus.focus(); } catch (e) {}
+            }
+            cheerReturnFocus = null;
+        }
+
+        function celebrate(c) {
+            if (!c || cheerEl()) return;
+            cheerReturnFocus = document.activeElement;
+            var COLORS = ['var(--teal)', 'var(--gold)', '#e07a5f', '#7fa9d8'];
+            var pieces = '';
+            for (var i = 0; i < 44; i++) {
+                pieces += '<span style="--l:' + ((i * 37) % 100) + '%;' +
+                    '--w:' + (6 + (i % 4) * 2) + 'px;--h:' + (9 + (i % 3) * 3) + 'px;' +
+                    '--t:' + (2200 + (i * 61) % 1500) + 'ms;--d:' + ((i * 43) % 1000) + 'ms;' +
+                    '--dx:' + ((i % 2 ? 1 : -1) * (14 + (i * 29) % 58)) + 'px;' +
+                    '--rot:' + (240 + (i * 53) % 720) + 'deg;' +
+                    '--c:' + COLORS[i % 4] + (i % 3 === 0 ? ';border-radius:50%' : '') + '"></span>';
+            }
+            var wrap = document.createElement('div');
+            wrap.className = 'cheer-wrap';
+            wrap.innerHTML =
+                '<div class="cheer-scrim" aria-hidden="true"></div>' +
+                '<div class="cheer-card" role="status" aria-live="polite">' +
+                    '<div class="cheer-badge" aria-hidden="true">' + CHEER_CHECK + '</div>' +
+                    '<h2 id="cheer-title">ألف مبروك</h2>' +
+                    '<p id="cheer-line" class="cheer-line">لقد أتممت <strong>' + escapeHtml(c.title) + '</strong></p>' +
+                    '<button class="cheer-ok" type="button" data-cheer="close">تم</button>' +
+                '</div>' +
+                '<div class="cheer-confetti" aria-hidden="true">' + pieces + '</div>';
+            root.appendChild(wrap);
+            cheerTimer = setTimeout(closeCheer, 12000);
         }
 
         /* ---------- install button ---------- */
@@ -613,7 +673,7 @@
         }
 
         function onDocKey(e) {
-            if (e.key === 'Escape' || e.key === 'Esc') { closeSheet(); closeNotify(); }
+            if (e.key === 'Escape' || e.key === 'Esc') { closeCheer(); closeSheet(); closeNotify(); }
         }
 
         /* ---------- views ---------- */
@@ -745,27 +805,8 @@
             var view = root.querySelector('#view');
             if (!view) return;
             var r = state.route;
-            var tab = tabOf(r);
-            var extra = root.querySelector('#extra');
-            var nav = root.querySelector('.tabbar');
-            if (nav) {
-                Array.prototype.forEach.call(nav.querySelectorAll('.tab'), function (a) {
-                    var on = a.getAttribute('data-tab') === tab;
-                    a.classList.toggle('on', on);
-                    if (on) a.setAttribute('aria-current', 'page');
-                    else a.removeAttribute('aria-current');
-                });
-            }
-            document.body.setAttribute('data-tab', tab);
-            if (extra) {
-                extra.hidden = tab === 'home';
-                view.hidden = tab !== 'home';
-                if (tab !== 'home' && window.AdhkarExtras) window.AdhkarExtras.render(r, extra);
-            }
             var m;
-            if (tab !== 'home') {
-                /* شاشة من الشاشات الجديدة: محتواها بيترسم في #extra، والشاشة الأولى بتفضل زي ما هي */
-            } else if ((m = r.match(/^\/c\/(\d+)(?:\/(\d+))?/))) view.innerHTML = chapterView(m[1], m[2] ? parseInt(m[2], 10) : null);
+            if ((m = r.match(/^\/c\/(\d+)(?:\/(\d+))?/))) view.innerHTML = chapterView(m[1], m[2] ? parseInt(m[2], 10) : null);
             else if (r === '/favs') view.innerHTML = favView();
             else view.innerHTML = homeView();
 
@@ -783,10 +824,6 @@
             if (clr) clr.hidden = !state.query;
         }
 
-        var TAB_HOME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>';
-        var TAB_BEADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="17.8" cy="6.2" r="1.5"/><circle cx="20.2" cy="12" r="1.5"/><circle cx="17.8" cy="17.8" r="1.5"/><circle cx="12" cy="20.2" r="1.5"/><circle cx="6.2" cy="17.8" r="1.5"/><circle cx="3.8" cy="12" r="1.5"/><circle cx="6.2" cy="6.2" r="1.5"/></svg>';
-        var TAB_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
-
         /* ---------- shell ---------- */
         function shell() {
             root.innerHTML =
@@ -800,18 +837,12 @@
                 '<div class="searchwrap"><input class="search" type="search" inputmode="search" placeholder="ابحث في الأذكار أو الأقسام" aria-label="بحث" autocomplete="off" spellcheck="false">' +
                 '<button class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button></div>' +
                 '<main id="view"></main>' +
-                '<main id="extra" hidden></main>' +
                 '<footer class="foot">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
                 '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
                 'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
                 '<p class="dedication">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
                 '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
                 '</footer></div>' +
-                '<nav class="tabbar" aria-label="أقسام الموقع">' +
-                    '<a class="tab" data-tab="home" href="#/" data-route="/"><span class="tab-ico">' + TAB_HOME + '</span>الرئيسية</a>' +
-                    '<a class="tab" data-tab="tasbih" href="#/tasbih" data-route="/tasbih"><span class="tab-ico">' + TAB_BEADS + '</span>المسبحة</a>' +
-                    '<a class="tab" data-tab="prayer" href="#/prayer" data-route="/prayer"><span class="tab-ico">' + TAB_CLOCK + '</span>المواقيت</a>' +
-                '</nav>' +
                 '<div class="installbar" hidden>' +
                     '<div class="install-box">' +
                         '<div class="install-row">' +
@@ -918,6 +949,12 @@
             if (t.closest && (t.closest('.sheet-close') || t.closest('.sheet-bd'))) {
                 e.preventDefault();
                 closeSheet();
+                return;
+            }
+
+            if (t.closest && t.closest('[data-cheer]')) {
+                e.preventDefault();
+                closeCheer();
                 return;
             }
 
@@ -1058,6 +1095,7 @@
             var i = installWatchers.indexOf(updateInstall);
             if (i > -1) installWatchers.splice(i, 1);
             document.removeEventListener('keydown', onDocKey);
+            closeCheer();
             closeSheet();
             document.body.classList.remove('install-on');
             root.removeEventListener('click', onClick);
