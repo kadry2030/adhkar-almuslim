@@ -248,6 +248,12 @@
         /* ---------- routing ---------- */
         function parseHash() {
             var h = (window.location.hash || '').replace(/^#/, '');
+            /* صفحة القبلة اتشالت من التطبيق — أي لينك قديم ليها يفتح الرئيسية، والهاش يتمسح. */
+            if (h === '/qibla' || h.indexOf('/qibla/') === 0) {
+                try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/'); }
+                catch (e) { window.location.hash = '/'; }
+                return '/';
+            }
             return h || '/';
         }
 
@@ -255,7 +261,6 @@
             if (route === '/tasbih') return 'tasbih';
             if (route === '/prayer') return 'prayer';
             if (route === '/zakat') return 'zakat';
-            if (route === '/qibla') return 'qibla';
             return 'home';
         }
 
@@ -289,7 +294,6 @@
             if (route === '/tasbih') return 'المسبحة — أذكار المسلم';
             if (route === '/prayer') return 'مواقيت الصلاة — أذكار المسلم';
             if (route === '/zakat') return 'حاسبة الزكاة — أذكار المسلم';
-            if (route === '/qibla') return 'اتجاه القبلة — أذكار المسلم';
             return 'أذكار المسلم — أذكار وأدعية';
         }
         function trackRoute(route) {
@@ -977,7 +981,6 @@
         var TAB_BEADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="17.8" cy="6.2" r="1.5"/><circle cx="20.2" cy="12" r="1.5"/><circle cx="17.8" cy="17.8" r="1.5"/><circle cx="12" cy="20.2" r="1.5"/><circle cx="6.2" cy="17.8" r="1.5"/><circle cx="3.8" cy="12" r="1.5"/><circle cx="6.2" cy="6.2" r="1.5"/></svg>';
         var TAB_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 
-        var TAB_QIBLA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M15.6 8.4l-1.9 5.3-5.3 1.9 1.9-5.3z"/></svg>';
         var TAB_ZAKAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 7.5h8"/><path d="M8.2 12h.01M12 12h.01M15.8 12h.01M8.2 15.6h.01M12 15.6h.01M15.8 15.6h.01"/></svg>';
 
         /* ---------- shell ---------- */
@@ -1006,7 +1009,6 @@
                     '<a class="tab" data-tab="home" href="#/" data-route="/"><span class="tab-ico">' + TAB_HOME + '</span>الرئيسية</a>' +
                     '<a class="tab" data-tab="tasbih" href="#/tasbih" data-route="/tasbih"><span class="tab-ico">' + TAB_BEADS + '</span>المسبحة</a>' +
                     '<a class="tab" data-tab="prayer" href="#/prayer" data-route="/prayer"><span class="tab-ico">' + TAB_CLOCK + '</span>المواقيت</a>' +
-                    '<a class="tab" data-tab="qibla" href="#/qibla" data-route="/qibla"><span class="tab-ico">' + TAB_QIBLA + '</span>القبلة</a>' +
                     '<a class="tab" data-tab="zakat" href="#/zakat" data-route="/zakat"><span class="tab-ico">' + TAB_ZAKAT + '</span>الزكاة</a>' +
                 '</nav>' +
                 '<div class="installbar" hidden>' +
