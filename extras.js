@@ -585,11 +585,13 @@
     }
 
     function zkView() {
-        var money = '<span class="zk-u">ج.م</span>';
-        function field(id, label, ph) {
+        /* كل صف إدخال بنفس الشكل: ليبيل يمين، مربع بعرض ثابت، وخانة وحدة ثابتة
+           (ج.م للفلوس، جم للجرام). عشان الصفوف تطلع كلها على نفس المحاذاة. */
+        function field(id, label, unit) {
             return '<div class="zk-row"><label for="' + id + '">' + label + '</label>' +
-                '<span class="zk-in"><input id="' + id + '" class="zk-num" type="text" inputmode="decimal" ' +
-                'autocomplete="off" spellcheck="false" placeholder="' + (ph || '0') + '">' + money + '</span></div>';
+                '<input id="' + id + '" class="zk-num" type="text" inputmode="decimal" ' +
+                'autocomplete="off" spellcheck="false" placeholder="0">' +
+                '<span class="zk-u">' + (unit || 'ج.م') + '</span></div>';
         }
         return '<div class="vhead"><h2>حاسبة الزكاة</h2></div>' +
             '<p class="zk-intro">اكتب اللي معاك واللي عليك، والحاسبة تجيب النصاب وتطلع الزكاة — وكل رقم باين إزاي اتحسب.</p>' +
@@ -597,9 +599,11 @@
             '<section class="zk-card">' +
                 '<h3 class="zk-h">سعر الذهب والفضة</h3>' +
                 '<div class="zk-row"><label for="zk-gold">سعر جرام الذهب عيار 24</label>' +
-                    '<span class="zk-in"><input id="zk-gold" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' + money + '</span></div>' +
+                    '<input id="zk-gold" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                    '<span class="zk-u">ج.م</span></div>' +
                 '<div class="zk-row"><label for="zk-silver">سعر جرام الفضة</label>' +
-                    '<span class="zk-in"><input id="zk-silver" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' + money + '</span></div>' +
+                    '<input id="zk-silver" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                    '<span class="zk-u">ج.م</span></div>' +
                 '<p class="zk-src" id="zk-prices-src"></p>' +
                 '<button type="button" class="zk-link" id="zk-reset" hidden>رجّع السعر العالمي</button>' +
             '</section>' +
@@ -608,17 +612,19 @@
                 '<h3 class="zk-h">اللي معاك</h3>' +
                 field('zk-cash', 'كاش في اليد') +
                 field('zk-bank', 'فلوس في البنك') +
-                '<div class="zk-row"><label for="zk-gold-g">الدهب (جرام)</label>' +
-                    '<span class="zk-in"><input id="zk-gold-g" class="zk-num zk-num-sm" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                '<div class="zk-row"><div class="zk-lbl"><label for="zk-gold-g">الدهب (جرام)</label>' +
                     '<select id="zk-karat" class="zk-sel" aria-label="عيار الدهب">' +
                         '<option value="24">عيار 24</option>' +
                         '<option value="21" selected>عيار 21</option>' +
                         '<option value="18">عيار 18</option>' +
-                    '</select></span></div>' +
+                    '</select></div>' +
+                    '<input id="zk-gold-g" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                    '<span class="zk-u">جم</span></div>' +
                 '<p class="zk-calc" id="zk-gold-val"></p>' +
                 field('zk-gold-v', 'أو قيمة الدهب') +
                 '<div class="zk-row"><label for="zk-silver-g">الفضة (جرام)</label>' +
-                    '<span class="zk-in"><input id="zk-silver-g" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></span></div>' +
+                    '<input id="zk-silver-g" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                    '<span class="zk-u">جم</span></div>' +
                 '<p class="zk-calc" id="zk-silver-val"></p>' +
                 field('zk-silver-v', 'أو قيمة الفضة') +
                 field('zk-shares', 'أسهم واستثمارات') +
