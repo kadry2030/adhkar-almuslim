@@ -472,8 +472,43 @@
             } catch (e) {}
         }
 
+        /* ستايل الاحتفال بيسافر مع الجافاسكريبت نفسه، عشان لو نسخة الـ CSS القديمة
+           لسه في الكاش عند الزائر، الشاشة تطلع شكلها صح برضه. */
+        var CHEER_CSS = [
+            '/* ---------- احتفال إتمام القسم ---------- */',
+            '.cheer-wrap { position: fixed; inset: 0; z-index: 60; padding: 24px; display: flex; align-items: center; justify-content: center; pointer-events: none; }',
+            '.cheer-scrim { position: absolute; inset: 0; background: rgba(14, 11, 12, .16); animation: cheer-fade .25s ease-out; }',
+            '.cheer-card { position: relative; z-index: 1; pointer-events: auto; width: 100%; max-width: 320px; overflow: hidden; padding: 24px 20px 18px; text-align: center; background: var(--card); color: var(--ink); border: 1px solid var(--hair); border-radius: 26px; box-shadow: 0 18px 50px rgba(20, 16, 18, .34); animation: cheer-in .42s cubic-bezier(.2, .9, .25, 1.15); }',
+            '@keyframes cheer-fade { from { opacity: 0; } to { opacity: 1; } }',
+            '@keyframes cheer-in { from { transform: translateY(16px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }',
+            '.cheer-badge { position: relative; width: 70px; height: 70px; margin: 4px auto 14px; border-radius: 50%; background: var(--teal-soft); color: var(--teal); display: flex; align-items: center; justify-content: center; }',
+            '.cheer-badge::after { content: \'\'; position: absolute; inset: -6px; border-radius: 50%; border: 1.5px solid var(--teal); opacity: 0; animation: cheer-ring 1.5s ease-out .1s 2; }',
+            '@keyframes cheer-ring { 0% { transform: scale(.86); opacity: .55; } 100% { transform: scale(1.32); opacity: 0; } }',
+            '.cheer-card h2 { margin: 0 0 6px; font-size: 23px; line-height: 1.35; letter-spacing: -.01em; }',
+            '.cheer-line { margin: 0 0 18px; color: var(--ink-2); font-size: 15px; line-height: 1.7; }',
+            '.cheer-line strong { color: var(--ink); font-weight: 700; }',
+            '.cheer-ok { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: #3d7a6c; color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }',
+            '.cheer-ok:active { transform: scale(.985); }',
+            '.cheer-ok:focus { outline: none; }',
+            '.cheer-ok:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }',
+            '[data-theme="dark"] .cheer-ok { background: #8ed3bf; color: #06231c; }',
+            '.cheer-confetti { position: absolute; inset: 0; overflow: hidden; z-index: 2; pointer-events: none; }',
+            '.cheer-confetti span { position: absolute; top: -16px; left: var(--l, 50%); width: var(--w, 8px); height: var(--h, 10px); background: var(--c, var(--teal)); border-radius: 2px; opacity: 0; animation: cheer-fall var(--t, 2.6s) cubic-bezier(.25, .6, .4, 1) var(--d, 0ms) forwards; }',
+            '@keyframes cheer-fall { 0% { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 0; } 6% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translate3d(var(--dx, 0px), 104vh, 0) rotate(var(--rot, 540deg)); opacity: 0; } }',
+            '@media (prefers-reduced-motion: reduce) { .cheer-card, .cheer-scrim { animation: none; } .cheer-badge::after { animation: none; } .cheer-confetti { display: none; } }'
+        ].join('\n');
+
+        function cheerStyles() {
+            if (document.getElementById('cheer-style')) return;
+            var st = document.createElement('style');
+            st.id = 'cheer-style';
+            st.textContent = CHEER_CSS;
+            (document.head || document.documentElement).appendChild(st);
+        }
+
         function celebrate(c) {
             if (!c || cheerEl()) return;
+            cheerStyles();
             cheerReturnFocus = document.activeElement;
             var COLORS = ['var(--teal)', 'var(--gold)', '#e07a5f', '#7fa9d8'];
             var pieces = '';
