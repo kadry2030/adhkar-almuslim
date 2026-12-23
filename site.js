@@ -210,7 +210,7 @@
         function readSaved() {
             var raw = null;
             try { raw = store.get(); } catch (e) { raw = null; }
-            var s = { v: 1, day: today(), counts: {}, favs: {}, theme: null, sound: true };
+            var s = { v: 1, day: today(), counts: {}, favs: {}, celebrated: {}, theme: null, sound: true };
             if (raw) {
                 try {
                     var p = JSON.parse(raw);
@@ -220,6 +220,7 @@
                         s.day = p.day || s.day;
                         s.theme = (p.theme === 'dark' || p.theme === 'light') ? p.theme : null;
                         s.sound = (p.sound === true || p.sound === false) ? p.sound : true;
+                        s.celebrated = (p.celebrated && typeof p.celebrated === 'object') ? p.celebrated : {};
                     }
                 } catch (e) {}
             }
@@ -229,7 +230,7 @@
 
         function persist() {
             saved.day = today();
-            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, theme: saved.theme || null, sound: saved.sound !== false })); } catch (e) {}
+            try { store.set(JSON.stringify({ v: 1, day: saved.day, counts: saved.counts, favs: saved.favs, celebrated: saved.celebrated || {}, theme: saved.theme || null, sound: saved.sound !== false })); } catch (e) {}
         }
 
         /* ---------- index for search ---------- */
@@ -362,9 +363,25 @@
             var el = root.querySelector('.card[data-key="' + k + '"]');
             if (el) updateCard(el, ch, n, max);
             updateChapterBar();
-            playSound(finished ? 'done' : 'tap');
+            var chObj = null;
+            var chapterFinished = false;
+            if (finished) {
+                try {
+                    chObj = byId[String(ch)];
+                    chapterFinished = !!(chObj && chapterDone(chObj) && saved.celebrated[ch] !== today());
+                } catch (e) { chapterFinished = false; }
+            }
+            if (!chapterFinished) playSound(finished ? 'done' : 'tap');
             if (finished) {
                 try { window.dispatchEvent(new CustomEvent('adhkar:dhikr-done')); } catch (e) {}
+                if (chapterFinished) {
+                    try {
+                        saved.celebrated[ch] = today();
+                        persist();
+                        celebrate(chObj);
+                    } catch (e) {}
+                    playCheer();
+                }
             }
         }
 
@@ -407,6 +424,80 @@
             bar.style.width = Math.round((done / c.items.length) * 100) + '%';
             var label = root.querySelector('.chapter-meta');
             if (label) label.textContent = c.items.length + ' ذكرًا · أتممت ' + done;
+        }
+
+        /* ---------- احتفال إتمام القسم ---------- */
+        /* بيطلع مرة واحدة بس في اليوم لكل قسم، ولما آخر ذكر فيه يتم بالفعل. */
+        function chapterDone(c) {
+            if (!c || !c.items || !c.items.length) return false;
+            for (var i = 0; i < c.items.length; i++) {
+                if (getCount(c.id, c.items[i].n) < c.items[i].count) return false;
+            }
+            return true;
+        }
+
+        var cheerTimer = null;
+        var cheerReturnFocus = null;
+        var CHEER_CHECK = '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+
+        function cheerEl() {
+            return root.querySelector('.cheer-wrap');
+        }
+
+        function closeCheer() {
+            var wrap = cheerEl();
+            if (cheerTimer) { clearTimeout(cheerTimer); cheerTimer = null; }
+            if (!wrap) return;
+            if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+            if (cheerReturnFocus && cheerReturnFocus.focus) {
+                try { cheerReturnFocus.focus(); } catch (e) {}
+            }
+            cheerReturnFocus = null;
+        }
+
+        /* صوت الاحتفال: ملف التصفيق cheer.mp3 جنب باقي الأصوات، وبيحترم زرار الصوت. */
+        var cheerAudio = null;
+
+        function playCheer() {
+            if (!soundOn) return;
+            try {
+                if (!cheerAudio) {
+                    cheerAudio = new Audio('cheer.mp3');
+                    cheerAudio.preload = 'auto';
+                    cheerAudio.volume = 0.55;
+                }
+                if (cheerAudio.currentTime > 0) cheerAudio.currentTime = 0;
+                var p = cheerAudio.play();
+                if (p && p.catch) p.catch(function () {});
+            } catch (e) {}
+        }
+
+        function celebrate(c) {
+            if (!c || cheerEl()) return;
+            cheerReturnFocus = document.activeElement;
+            var COLORS = ['var(--teal)', 'var(--gold)', '#e07a5f', '#7fa9d8'];
+            var pieces = '';
+            for (var i = 0; i < 44; i++) {
+                pieces += '<span style="--l:' + ((i * 37) % 100) + '%;' +
+                    '--w:' + (6 + (i % 4) * 2) + 'px;--h:' + (9 + (i % 3) * 3) + 'px;' +
+                    '--t:' + (2200 + (i * 61) % 1500) + 'ms;--d:' + ((i * 43) % 1000) + 'ms;' +
+                    '--dx:' + ((i % 2 ? 1 : -1) * (14 + (i * 29) % 58)) + 'px;' +
+                    '--rot:' + (240 + (i * 53) % 720) + 'deg;' +
+                    '--c:' + COLORS[i % 4] + (i % 3 === 0 ? ';border-radius:50%' : '') + '"></span>';
+            }
+            var wrap = document.createElement('div');
+            wrap.className = 'cheer-wrap';
+            wrap.innerHTML =
+                '<div class="cheer-scrim" aria-hidden="true"></div>' +
+                '<div class="cheer-card" role="status" aria-live="polite">' +
+                    '<div class="cheer-badge" aria-hidden="true">' + CHEER_CHECK + '</div>' +
+                    '<h2 id="cheer-title">ألف مبروك</h2>' +
+                    '<p id="cheer-line" class="cheer-line">لقد أتممت <strong>' + escapeHtml(c.title) + '</strong></p>' +
+                    '<button class="cheer-ok" type="button" data-cheer="close">تم</button>' +
+                '</div>' +
+                '<div class="cheer-confetti" aria-hidden="true">' + pieces + '</div>';
+            root.appendChild(wrap);
+            cheerTimer = setTimeout(closeCheer, 12000);
         }
 
         /* ---------- install button ---------- */
@@ -673,7 +764,7 @@
         }
 
         function onDocKey(e) {
-            if (e.key === 'Escape' || e.key === 'Esc') { closeSheet(); closeNotify(); }
+            if (e.key === 'Escape' || e.key === 'Esc') { closeCheer(); closeSheet(); closeNotify(); }
         }
 
         /* ---------- views ---------- */
@@ -981,6 +1072,12 @@
                 return;
             }
 
+            if (t.closest && t.closest('[data-cheer]')) {
+                e.preventDefault();
+                closeCheer();
+                return;
+            }
+
             var routeEl = t.closest ? t.closest('[data-route]') : null;
             var actEl = t.closest ? t.closest('[data-act]') : null;
 
@@ -1122,6 +1219,7 @@
             var i = installWatchers.indexOf(updateInstall);
             if (i > -1) installWatchers.splice(i, 1);
             document.removeEventListener('keydown', onDocKey);
+            closeCheer();
             closeSheet();
             document.body.classList.remove('install-on');
             root.removeEventListener('click', onClick);

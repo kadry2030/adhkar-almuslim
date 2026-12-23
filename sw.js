@@ -3,7 +3,7 @@
    Bump CACHE_VERSION whenever the files change; old caches are deleted on activate. */
 'use strict';
 
-var CACHE_VERSION = 'v18';
+var CACHE_VERSION = 'v19';
 var CACHE = 'adhkar-almuslim-' + CACHE_VERSION;
 var BASE = self.registration.scope;
 var INDEX = BASE + 'index.html';
@@ -19,6 +19,7 @@ var SHELL = [
     './data.js',
     './tap.wav',
     './done.wav',
+    './cheer.mp3',
     './manifest.webmanifest',
     './icon-192.png',
     './icon-512.png',
