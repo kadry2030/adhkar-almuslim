@@ -220,6 +220,12 @@
             return h || '/';
         }
 
+        function tabOf(route) {
+            if (route === '/tasbih') return 'tasbih';
+            if (route === '/prayer') return 'prayer';
+            return 'home';
+        }
+
         function navigate(route, push) {
             state.route = route;
             if (useHash && push !== false) {
@@ -805,8 +811,27 @@
             var view = root.querySelector('#view');
             if (!view) return;
             var r = state.route;
+            var tab = tabOf(r);
+            var extra = root.querySelector('#extra');
+            var nav = root.querySelector('.tabbar');
+            if (nav) {
+                Array.prototype.forEach.call(nav.querySelectorAll('.tab'), function (a) {
+                    var on = a.getAttribute('data-tab') === tab;
+                    a.classList.toggle('on', on);
+                    if (on) a.setAttribute('aria-current', 'page');
+                    else a.removeAttribute('aria-current');
+                });
+            }
+            document.body.setAttribute('data-tab', tab);
+            if (extra) {
+                extra.hidden = tab === 'home';
+                view.hidden = tab !== 'home';
+                if (tab !== 'home' && window.AdhkarExtras) window.AdhkarExtras.render(r, extra);
+            }
             var m;
-            if ((m = r.match(/^\/c\/(\d+)(?:\/(\d+))?/))) view.innerHTML = chapterView(m[1], m[2] ? parseInt(m[2], 10) : null);
+            if (tab !== 'home') {
+                /* شاشة من الشاشات الجديدة: محتواها بيترسم في #extra، والشاشة الأولى بتفضل زي ما هي */
+            } else if ((m = r.match(/^\/c\/(\d+)(?:\/(\d+))?/))) view.innerHTML = chapterView(m[1], m[2] ? parseInt(m[2], 10) : null);
             else if (r === '/favs') view.innerHTML = favView();
             else view.innerHTML = homeView();
 
@@ -824,6 +849,10 @@
             if (clr) clr.hidden = !state.query;
         }
 
+        var TAB_HOME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>';
+        var TAB_BEADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="17.8" cy="6.2" r="1.5"/><circle cx="20.2" cy="12" r="1.5"/><circle cx="17.8" cy="17.8" r="1.5"/><circle cx="12" cy="20.2" r="1.5"/><circle cx="6.2" cy="17.8" r="1.5"/><circle cx="3.8" cy="12" r="1.5"/><circle cx="6.2" cy="6.2" r="1.5"/></svg>';
+        var TAB_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+
         /* ---------- shell ---------- */
         function shell() {
             root.innerHTML =
@@ -837,12 +866,18 @@
                 '<div class="searchwrap"><input class="search" type="search" inputmode="search" placeholder="ابحث في الأذكار أو الأقسام" aria-label="بحث" autocomplete="off" spellcheck="false">' +
                 '<button class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button></div>' +
                 '<main id="view"></main>' +
+                '<main id="extra" hidden></main>' +
                 '<footer class="foot">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
                 '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
                 'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
                 '<p class="dedication">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
                 '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
                 '</footer></div>' +
+                '<nav class="tabbar" aria-label="أقسام الموقع">' +
+                    '<a class="tab" data-tab="home" href="#/" data-route="/"><span class="tab-ico">' + TAB_HOME + '</span>الرئيسية</a>' +
+                    '<a class="tab" data-tab="tasbih" href="#/tasbih" data-route="/tasbih"><span class="tab-ico">' + TAB_BEADS + '</span>المسبحة</a>' +
+                    '<a class="tab" data-tab="prayer" href="#/prayer" data-route="/prayer"><span class="tab-ico">' + TAB_CLOCK + '</span>المواقيت</a>' +
+                '</nav>' +
                 '<div class="installbar" hidden>' +
                     '<div class="install-box">' +
                         '<div class="install-row">' +
