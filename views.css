@@ -165,3 +165,105 @@ body:not([data-tab="home"]) .foot { display: none; }
 @media (prefers-reduced-motion: reduce) {
     .tas-btn svg.ring .val { transition: none; }
 }
+
+/* ---------- بطاقة حاسبة الزكاة في الرئيسية ---------- */
+.tool-card {
+    display: flex; align-items: center; gap: 12px; margin: 2px 0 14px;
+    padding: 13px 14px; text-decoration: none; color: var(--ink);
+    background: var(--card); border: 1px solid var(--hair); border-radius: 16px;
+    box-shadow: var(--shadow);
+}
+.tool-card:active { background: var(--teal-soft); }
+.tool-card .tc-ico {
+    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--teal-soft); color: var(--teal);
+}
+.tool-card .tc-ico svg { width: 22px; height: 22px; }
+.tool-card .tc-txt { flex: 1 1 auto; min-width: 0; }
+.tool-card .tc-txt b { display: block; font-size: 15px; font-weight: 700; }
+.tool-card .tc-txt span { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+.tool-card .dots { flex: 0 0 auto; color: var(--ink-3); font-size: 18px; }
+
+/* ---------- حاسبة الزكاة ---------- */
+.zk-intro { margin: 0 2px 14px; color: var(--ink-2); font-size: 13.5px; line-height: 1.75; }
+
+.zk-card {
+    background: var(--card); border: 1px solid var(--hair); border-radius: 16px;
+    padding: 2px 14px 12px; margin: 0 0 12px;
+}
+.zk-h { margin: 12px 0 4px; font-size: 13.5px; font-weight: 700; color: var(--teal); }
+
+.zk-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hair); }
+.zk-h + .zk-row { border-top: 0; }
+.zk-row > label { flex: 1 1 auto; min-width: 0; font-size: 14.5px; }
+.zk-in { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
+
+.zk-num {
+    width: 118px; padding: 8px 10px; font: inherit; font-size: 15px;
+    text-align: left; font-variant-numeric: tabular-nums;
+    color: var(--ink); background: var(--app-bg);
+    border: 1px solid var(--hair); border-radius: 10px;
+    -moz-appearance: textfield;
+}
+.zk-num::-webkit-outer-spin-button, .zk-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.zk-num::placeholder { color: var(--ink-3); opacity: .7; }
+.zk-num:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(79, 143, 128, .14); }
+.zk-num-sm { width: 78px; }
+.zk-u { font-size: 11.5px; color: var(--ink-3); min-width: 24px; }
+.zk-sel {
+    font: inherit; font-size: 12.5px; padding: 8px 4px; color: var(--ink);
+    background: var(--app-bg); border: 1px solid var(--hair); border-radius: 10px;
+}
+.zk-sel:focus { outline: none; border-color: var(--teal); }
+
+.zk-calc { margin: -3px 0 6px; font-size: 12px; color: var(--teal); text-align: left; min-height: 0; }
+.zk-calc:empty { display: none; }
+.zk-src { margin: 6px 0 2px; font-size: 11.5px; line-height: 1.7; color: var(--ink-3); }
+.zk-link {
+    font: inherit; font-size: 12.5px; font-weight: 700; color: var(--teal);
+    background: none; border: 0; padding: 6px 0 2px; cursor: pointer;
+}
+.zk-link[hidden] { display: none; }
+
+/* نتيجة الحساب */
+.zk-res {
+    background: var(--card); border: 1px solid var(--hair); border-radius: 16px;
+    padding: 12px 14px 14px; margin: 0 0 12px;
+}
+.zk-line { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; font-size: 13.5px; color: var(--ink-2); }
+.zk-line > span { flex: 1 1 auto; min-width: 0; }
+.zk-line > b { flex: 0 0 auto; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.zk-line.zk-net { border-top: 1px solid var(--hair); margin-top: 3px; padding-top: 9px; }
+.zk-line.zk-net > span, .zk-line.zk-net > b { font-size: 15px; font-weight: 700; color: var(--ink); }
+
+.zk-seg { display: flex; gap: 8px; margin: 8px 0 6px; }
+.zk-seg button {
+    flex: 1 1 0; font: inherit; font-size: 12.5px; padding: 8px 4px; cursor: pointer;
+    color: var(--ink-2); background: var(--app-bg);
+    border: 1px solid var(--hair); border-radius: 12px;
+}
+.zk-seg button.on { color: var(--teal); background: var(--teal-soft); border-color: var(--teal); font-weight: 700; }
+
+.zk-out { margin-top: 12px; padding: 14px 12px; border-radius: 14px; background: var(--teal-soft); text-align: center; }
+.zk-out .k { display: block; font-size: 12px; font-weight: 700; color: var(--teal); }
+.zk-out .v { display: block; margin-top: 3px; font-size: 27px; font-weight: 700; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums; }
+.zk-out .d { display: block; margin-top: 6px; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+.zk-out.none { background: transparent; border: 1px dashed var(--hair); }
+.zk-out.none .v { font-size: 20px; }
+.zk-alt { margin: 10px 2px 0; font-size: 12px; line-height: 1.7; color: var(--ink-3); text-align: center; }
+
+/* الملاحظات أسفل الحاسبة */
+.zk-notes { list-style: none; margin: 4px 2px 12px; padding: 0; }
+.zk-notes li { position: relative; padding-inline-start: 13px; margin-bottom: 5px; font-size: 12px; line-height: 1.8; color: var(--ink-3); }
+.zk-notes li::before { content: '•'; position: absolute; inset-inline-start: 0; color: var(--teal); }
+.zk-foot { margin: 0 2px 8px; font-size: 12px; line-height: 1.8; color: var(--ink-3); }
+.zk-foot-src { font-size: 11.5px; color: var(--ink-3); opacity: .9; }
+
+[data-theme="dark"] .zk-num, [data-theme="dark"] .zk-sel { background: #0f1012; border-color: #2b2d33; color: #f5f2ed; }
+[data-theme="dark"] .zk-num::placeholder { color: #8d8781; }
+[data-theme="dark"] .zk-seg button { background: #0f1012; border-color: #2b2d33; }
+[data-theme="dark"] .zk-seg button.on { background: #14312b; border-color: #8ed3bf; }
+[data-theme="dark"] .zk-out { background: #14312b; }
+[data-theme="dark"] .zk-out.none { background: transparent; }
+[data-theme="dark"] .tool-card { box-shadow: none; }

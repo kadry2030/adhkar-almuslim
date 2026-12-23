@@ -334,6 +334,8 @@
         if (!state.wired) {
             state.wired = true;
             el.addEventListener('click', onClick);
+            el.addEventListener('input', onInput);
+            el.addEventListener('change', onInput);
         }
 
         if (route === '/tasbih') {
@@ -348,13 +350,61 @@
             state.timer = window.setInterval(tickPrayer, 1000);
             return;
         }
+        if (route === '/zakat') {
+            el.innerHTML = zkView();
+            zk.edited = false;
+            zk.goldBase = '';
+            zk.silverBase = '';
+            zkPrefill();
+            zkPaint();
+            if (!zk.loaded) {
+                zkLoadPrices(function () {
+                    if (state.route !== '/zakat') return;
+                    zkPrefill();
+                    zkPaint();
+                });
+            }
+            return;
+        }
 
         el.innerHTML = '';
+    }
+
+    /* أي كتابة في الحاسبة بتحسب من جديد على طول — مفيش زرار «احسب». */
+    function onInput(e) {
+        if (state.route !== '/zakat' || !state.el) return;
+        var g = state.el.querySelector('#zk-gold');
+        var s = state.el.querySelector('#zk-silver');
+        if (g && s) zk.edited = (g.value.trim() !== zk.goldBase) || (s.value.trim() !== zk.silverBase);
+        zkPaint();
     }
 
     function onClick(e) {
         var t = e.target;
         if (!t.closest) return;
+
+        var nis = t.closest('[data-zk-nisab]');
+        if (nis) {
+            e.preventDefault(); e.stopPropagation();
+            zk.standard = nis.getAttribute('data-zk-nisab') === 'silver' ? 'silver' : 'gold';
+            zkPaint();
+            return;
+        }
+
+        if (t.closest('#zk-reset')) {
+            e.preventDefault(); e.stopPropagation();
+            zk.edited = false;
+            var gEl = state.el.querySelector('#zk-gold');
+            var sEl = state.el.querySelector('#zk-silver');
+            if (zk.prices && gEl && sEl) {
+                gEl.value = Number(zk.prices.gold.egp_per_g).toFixed(2);
+                sEl.value = Number(zk.prices.silver.egp_per_g).toFixed(2);
+                zk.goldBase = gEl.value;
+                zk.silverBase = sEl.value;
+            }
+            zkPaint();
+            return;
+        }
 
         var tap = t.closest('#tas-btn');
         if (tap) { e.preventDefault(); e.stopPropagation(); tasTap(); return; }
@@ -406,10 +456,280 @@
         }
     }
 
+    /* ================= حاسبة الزكاة ================= */
+    /* الأسعار بتيجي من zakat-prices.json: جوب في جيت هَب بيحدّثه كل يوم من السعر
+       العالمي للدهب والفضة (دولار للأونصة) + سعر الدولار مقابل الجنيه. الصفحة
+       بتقرا الملف، ولو النت قطع بتيجي آخر سعر محفوظ وبتقول تاريخه — ومابتخمّنش
+       سعر من عندها، ولو مفيش سعر خالص بتطلب من الزائر يكتبه. */
+
+    var ZK_KEY = 'adhkar.zakat.prices';
+    var ZK_GOLD_G = 85;      /* نصاب الدهب: 85 جرام ذهب خالص */
+    var ZK_SILVER_G = 595;   /* نصاب الفضة: 595 جرام فضة خالصة */
+    var ZK_RATE = 0.025;     /* ربع العشر */
+
+    var zk = {
+        prices: null,        /* آخر ملف أسعار اتقرا (من النت أو من آخر مرة) */
+        loaded: false,
+        edited: false,       /* الزائر كتب سعر بنفسه */
+        goldBase: '',
+        silverBase: '',
+        standard: 'gold'     /* النصاب اللي بيتحسب بيه الحكم */
+    };
+
+    function zkNum(v) {
+        if (v == null) return 0;
+        var s = String(v).trim()
+            .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+            .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
+            .replace(/[,٬\s]/g, '');
+        if (!s) return 0;
+        var n = parseFloat(s);
+        return isFinite(n) && n > 0 ? n : 0;
+    }
+
+    function zkMoney(n) {
+        var r = Math.round((n || 0) * 100) / 100;
+        try {
+            return r.toLocaleString('en-US', { maximumFractionDigits: 2 });
+        } catch (e) {
+            return String(r);
+        }
+    }
+
+    /* التاريخ اللي السعر اتاخد فيه — بتوقيت القاهرة. */
+    function zkWhen(iso) {
+        var d = new Date(iso);
+        if (!iso || !isFinite(d.getTime())) return '';
+        try {
+            return new Intl.DateTimeFormat('ar-EG', {
+                day: 'numeric', month: 'long', year: 'numeric',
+                hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo'
+            }).format(d);
+        } catch (e) {
+            return d.toISOString().slice(0, 16).replace('T', ' ');
+        }
+    }
+
+    /* التاريخ لوحده، من غير ساعة — لسعر الزائر اللي كتبه بنفسه. */
+    function zkDay(iso) {
+        var d = new Date(iso);
+        if (!isFinite(d.getTime())) return '';
+        try {
+            return new Intl.DateTimeFormat('ar-EG', {
+                day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo'
+            }).format(d);
+        } catch (e) {
+            return d.toISOString().slice(0, 10);
+        }
+    }
+
+    function zkAgeHours(iso) {
+        var d = new Date(iso);
+        if (!isFinite(d.getTime())) return 0;
+        return (Date.now() - d.getTime()) / 3600000;
+    }
+
+    function zkLoadPrices(done) {
+        var saved = lsGet(ZK_KEY, null);
+        if (saved && saved.gold && saved.silver) zk.prices = saved;
+        var finish = function () { zk.loaded = true; if (done) done(); };
+        var xhr = new XMLHttpRequest();
+        /* ?_= بتكسر الكاش عشان السعر يبان طازة مش نسخة قديمة */
+        xhr.open('GET', 'zakat-prices.json?_=' + Date.now(), true);
+        xhr.timeout = 8000;
+        xhr.onload = function () {
+            try {
+                var d = JSON.parse(xhr.responseText);
+                if (d && d.gold && d.silver && d.gold.egp_per_g > 0 && d.silver.egp_per_g > 0) {
+                    zk.prices = d;
+                    lsSet(ZK_KEY, d);
+                }
+            } catch (e) {}
+            finish();
+        };
+        xhr.onerror = xhr.ontimeout = finish;
+        try { xhr.send(); } catch (e) { finish(); }
+    }
+
+    /* السعر اللي في الخانات: السعر العالمي، إلا لو الزائر كتب سعره. */
+    function zkPrefill() {
+        var el = state.el;
+        if (!el || state.route !== '/zakat' || !zk.prices) return;
+        var g = el.querySelector('#zk-gold');
+        var s = el.querySelector('#zk-silver');
+        if (!g || !s) return;
+        if (!g.value) g.value = Number(zk.prices.gold.egp_per_g).toFixed(2);
+        if (!s.value) s.value = Number(zk.prices.silver.egp_per_g).toFixed(2);
+        if (!zk.edited) {
+            zk.goldBase = g.value;
+            zk.silverBase = s.value;
+        }
+    }
+
+    function zkPriceSource() {
+        if (!zk.prices) return 'مفيش سعر متاح دلوقتي — اكتب سعر الجرام بنفسك.';
+        var p = zk.prices;
+        var src = [];
+        if (p.gold && p.gold.source) src.push(p.gold.source);
+        if (p.fx && p.fx.source) src.push(p.fx.source);
+        if (zk.edited) {
+            return 'السعر اللي كتبته إنت (مش السعر العالمي) — النهاردة ' + zkDay(new Date().toISOString()) + '.';
+        }
+        var line = 'السعر العالمي — اتاخد في ' + zkWhen(p.updated_at) + ' (القاهرة)' +
+            (src.length ? ' من ' + src.join(' و ') : '') + '.';
+        if (zkAgeHours(p.updated_at) > 48) {
+            line += ' السعر ده قديم — راجعه قبل ما تعتمد على الحساب.';
+        }
+        return line;
+    }
+
+    function zkView() {
+        var money = '<span class="zk-u">ج.م</span>';
+        function field(id, label, ph) {
+            return '<div class="zk-row"><label for="' + id + '">' + label + '</label>' +
+                '<span class="zk-in"><input id="' + id + '" class="zk-num" type="text" inputmode="decimal" ' +
+                'autocomplete="off" spellcheck="false" placeholder="' + (ph || '0') + '">' + money + '</span></div>';
+        }
+        return '<div class="vhead"><h2>حاسبة الزكاة</h2></div>' +
+            '<p class="zk-intro">اكتب اللي معاك واللي عليك، والحاسبة تجيب النصاب وتطلع الزكاة — وكل رقم باين إزاي اتحسب.</p>' +
+
+            '<section class="zk-card">' +
+                '<h3 class="zk-h">سعر الذهب والفضة</h3>' +
+                '<div class="zk-row"><label for="zk-gold">سعر جرام الذهب عيار 24</label>' +
+                    '<span class="zk-in"><input id="zk-gold" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' + money + '</span></div>' +
+                '<div class="zk-row"><label for="zk-silver">سعر جرام الفضة</label>' +
+                    '<span class="zk-in"><input id="zk-silver" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' + money + '</span></div>' +
+                '<p class="zk-src" id="zk-prices-src"></p>' +
+                '<button type="button" class="zk-link" id="zk-reset" hidden>رجّع السعر العالمي</button>' +
+            '</section>' +
+
+            '<section class="zk-card">' +
+                '<h3 class="zk-h">اللي معاك</h3>' +
+                field('zk-cash', 'كاش في اليد') +
+                field('zk-bank', 'فلوس في البنك') +
+                '<div class="zk-row"><label for="zk-gold-g">الدهب (جرام)</label>' +
+                    '<span class="zk-in"><input id="zk-gold-g" class="zk-num zk-num-sm" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                    '<select id="zk-karat" class="zk-sel" aria-label="عيار الدهب">' +
+                        '<option value="24">عيار 24</option>' +
+                        '<option value="21" selected>عيار 21</option>' +
+                        '<option value="18">عيار 18</option>' +
+                    '</select></span></div>' +
+                '<p class="zk-calc" id="zk-gold-val"></p>' +
+                field('zk-gold-v', 'أو قيمة الدهب') +
+                '<div class="zk-row"><label for="zk-silver-g">الفضة (جرام)</label>' +
+                    '<span class="zk-in"><input id="zk-silver-g" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></span></div>' +
+                '<p class="zk-calc" id="zk-silver-val"></p>' +
+                field('zk-silver-v', 'أو قيمة الفضة') +
+                field('zk-shares', 'أسهم واستثمارات') +
+                field('zk-goods', 'بضاعة للتجارة') +
+                field('zk-due-in', 'فلوس لك عند الناس') +
+            '</section>' +
+
+            '<section class="zk-card">' +
+                '<h3 class="zk-h">اللي عليك</h3>' +
+                field('zk-debt', 'ديون عليك (حالّة)') +
+            '</section>' +
+
+            '<section class="zk-res" id="zk-res" aria-live="polite"></section>' +
+
+            '<ul class="zk-notes">' +
+                '<li>الزكاة بتجب لما المال يعدّي النصاب ويحول عليه الحول — سنة قمرية كاملة.</li>' +
+                '<li>اللي عليك من ديون حالّة بيتخصم، واللي لك عند الناس بيتحسب لو متأكد إنه هيرجعلك.</li>' +
+                '<li>الدهب اللي بتتلبس فيه (الحلي) فيه خلاف بين العلماء؛ الحاسبة بتحسبه ضمن مالك.</li>' +
+                '<li>الدهب بيتحسب بالجرام × سعر العيار اللي تختاره؛ والنصاب 85 جرام ذهب خالص.</li>' +
+            '</ul>' +
+            '<p class="zk-foot">سعر الذهب المستخدم هو السعر العالمي، وسعر السوق في مصر بيبقى أعلى منه شوية. لو عايز تحسب على سعر السوق، عدّل السعر بنفسك.</p>' +
+            '<p class="zk-foot">دي حاسبة مش فتوى — لو حالتك فيها تفاصيل، اسأل عالم.</p>' +
+            '<p class="zk-foot zk-foot-src">الطريقة: نصاب الدهب 85 جرام، ونصاب الفضة 595 جرام، والمقدار ربع العشر (2.5%) من صافي المال بعد خصم الديون.</p>';
+    }
+
+    function zkPaint() {
+        var el = state.el;
+        if (!el || state.route !== '/zakat') return;
+        var box = el.querySelector('#zk-res');
+        if (!box) return;
+        function val(id) { var n = el.querySelector('#' + id); return n ? zkNum(n.value) : 0; }
+
+        var goldP = val('zk-gold');
+        var silverP = val('zk-silver');
+        var karatEl = el.querySelector('#zk-karat');
+        var karat = karatEl ? (parseInt(karatEl.value, 10) || 24) : 24;
+        var goldG = val('zk-gold-g');
+        var silverG = val('zk-silver-g');
+
+        var goldFromG = goldG * goldP * karat / 24;
+        var silverFromG = silverG * silverP;
+        var goldV = goldFromG + val('zk-gold-v');
+        var silverV = silverFromG + val('zk-silver-v');
+
+        var assets = val('zk-cash') + val('zk-bank') + goldV + silverV +
+            val('zk-shares') + val('zk-goods') + val('zk-due-in');
+        var debts = val('zk-debt');
+        var net = assets - debts;
+        if (net < 0) net = 0;
+
+        var gLine = el.querySelector('#zk-gold-val');
+        if (gLine) gLine.textContent = goldFromG > 0 ? '= ' + zkMoney(goldFromG) + ' ج.م' : '';
+        var sLine = el.querySelector('#zk-silver-val');
+        if (sLine) sLine.textContent = silverFromG > 0 ? '= ' + zkMoney(silverFromG) + ' ج.م' : '';
+
+        var srcEl = el.querySelector('#zk-prices-src');
+        if (srcEl) srcEl.textContent = zkPriceSource();
+        var resetBtn = el.querySelector('#zk-reset');
+        if (resetBtn) resetBtn.hidden = !(zk.edited && zk.prices);
+
+        var goldNisab = goldP > 0 ? ZK_GOLD_G * goldP : 0;
+        var silverNisab = silverP > 0 ? ZK_SILVER_G * silverP : 0;
+        var isSilver = zk.standard === 'silver';
+        var nisab = isSilver ? silverNisab : goldNisab;
+        var nisabLabel = 'النصاب';
+        if (nisab > 0) {
+            nisabLabel += isSilver
+                ? ' (595 جم فضة × ' + zkMoney(silverP) + ')'
+                : ' (85 جم دهب × ' + zkMoney(goldP) + ')';
+        }
+
+        var h = '';
+        if (debts > 0) {
+            h += '<div class="zk-line"><span>إجمالي اللي معاك</span><b>' + zkMoney(assets) + '</b></div>';
+            h += '<div class="zk-line"><span>اللي عليك</span><b><span dir="ltr">\u2212' + zkMoney(debts) + '</span></b></div>';
+        }
+        h += '<div class="zk-line zk-net"><span>صافي المال</span><b>' + zkMoney(net) + '</b></div>';
+
+        h += '<div class="zk-seg" role="group" aria-label="النصاب المستخدم">' +
+            '<button type="button" data-zk-nisab="gold" class="' + (isSilver ? '' : 'on') + '">نصاب الدهب</button>' +
+            '<button type="button" data-zk-nisab="silver" class="' + (isSilver ? 'on' : '') + '">نصاب الفضة</button>' +
+            '</div>';
+
+        h += '<div class="zk-line"><span>' + nisabLabel + '</span><b>' + (nisab > 0 ? zkMoney(nisab) : '—') + '</b></div>';
+        h += '<div class="zk-line"><span>النسبة</span><b>2.5%</b></div>';
+
+        var due = nisab > 0 && net >= nisab;
+        if (nisab <= 0) {
+            h += '<div class="zk-out none"><span class="k">النتيجة</span><span class="v">محتاجين السعر</span>' +
+                '<span class="d">اكتب سعر جرام ' + (isSilver ? 'الفضة' : 'الدهب') + ' فوق عشان نعرف النصاب.</span></div>';
+        } else if (due) {
+            h += '<div class="zk-out"><span class="k">الزكاة المستحقة</span><span class="v">' + zkMoney(net * ZK_RATE) + ' ج.م</span>' +
+                '<span class="d">' + zkMoney(net) + ' × 2.5% — صافي مالك عدّى النصاب.</span></div>';
+        } else {
+            h += '<div class="zk-out none"><span class="k">النتيجة</span><span class="v">مفيش زكاة</span>' +
+                '<span class="d">صافي مالك أقل من النصاب بـ ' + zkMoney(nisab - net) + ' ج.م.</span></div>';
+        }
+
+        /* لو النصاب التاني بيغيّر الإجابة، بنقولها — عشان الفرق بين المذهبين يبان. */
+        var other = isSilver ? goldNisab : silverNisab;
+        if (other > 0 && (nisab <= 0 || (net >= other) !== due)) {
+            h += '<p class="zk-alt">بنصاب ' + (isSilver ? 'الدهب' : 'الفضة') + ' (' + zkMoney(other) + ' ج.م): ' +
+                (net >= other ? 'الزكاة واجبة' : 'مفيش زكاة') + '.</p>';
+        }
+
+        box.innerHTML = h;
+    }
+
     window.AdhkarExtras = {
         render: render,
         isExtra: function (route) {
-            return route === '/tasbih' || route === '/prayer';
+            return route === '/tasbih' || route === '/prayer' || route === '/zakat';
         }
     };
 })();

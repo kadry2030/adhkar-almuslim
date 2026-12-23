@@ -254,6 +254,7 @@
         function tabOf(route) {
             if (route === '/tasbih') return 'tasbih';
             if (route === '/prayer') return 'prayer';
+            if (route === '/zakat') return 'zakat';
             return 'home';
         }
 
@@ -286,6 +287,7 @@
             if (route === '/favs') return 'المفضلة — أذكار المسلم';
             if (route === '/tasbih') return 'المسبحة — أذكار المسلم';
             if (route === '/prayer') return 'مواقيت الصلاة — أذكار المسلم';
+            if (route === '/zakat') return 'حاسبة الزكاة — أذكار المسلم';
             return 'أذكار المسلم — أذكار وأدعية';
         }
         function trackRoute(route) {
@@ -817,6 +819,10 @@
                 chip('/favs', 'المفضلة', false) +
                 '</div>';
             if (q) return html + searchView(q);
+            html += '<a class="tool-card" href="#/zakat" data-route="/zakat">' +
+                '<span class="tc-ico" aria-hidden="true">' + ICON_ZAKAT + '</span>' +
+                '<span class="tc-txt"><b>حاسبة الزكاة</b><span>احسب زكاة مالك على سعر الدهب النهاردة</span></span>' +
+                '<span class="dots">›</span></a>';
             html += '<div class="listhead"><h2>الأقسام</h2><span class="count">' + chapters.length + ' قسمًا</span></div>';
             html += '<div class="rows">';
             chapters.forEach(function (c) {
@@ -972,6 +978,8 @@
         var TAB_HOME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>';
         var TAB_BEADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="17.8" cy="6.2" r="1.5"/><circle cx="20.2" cy="12" r="1.5"/><circle cx="17.8" cy="17.8" r="1.5"/><circle cx="12" cy="20.2" r="1.5"/><circle cx="6.2" cy="17.8" r="1.5"/><circle cx="3.8" cy="12" r="1.5"/><circle cx="6.2" cy="6.2" r="1.5"/></svg>';
         var TAB_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+
+        var ICON_ZAKAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 7.5h8"/><path d="M8.2 12h.01M12 12h.01M15.8 12h.01M8.2 15.6h.01M12 15.6h.01M15.8 15.6h.01"/></svg>';
 
         /* ---------- shell ---------- */
         function shell() {
