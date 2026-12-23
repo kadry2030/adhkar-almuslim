@@ -254,6 +254,8 @@
         function tabOf(route) {
             if (route === '/tasbih') return 'tasbih';
             if (route === '/prayer') return 'prayer';
+            if (route === '/zakat') return 'zakat';
+            if (route === '/qibla') return 'qibla';
             return 'home';
         }
 
@@ -286,6 +288,8 @@
             if (route === '/favs') return 'المفضلة — أذكار المسلم';
             if (route === '/tasbih') return 'المسبحة — أذكار المسلم';
             if (route === '/prayer') return 'مواقيت الصلاة — أذكار المسلم';
+            if (route === '/zakat') return 'حاسبة الزكاة — أذكار المسلم';
+            if (route === '/qibla') return 'اتجاه القبلة — أذكار المسلم';
             return 'أذكار المسلم — أذكار وأدعية';
         }
         function trackRoute(route) {
@@ -973,6 +977,9 @@
         var TAB_BEADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="17.8" cy="6.2" r="1.5"/><circle cx="20.2" cy="12" r="1.5"/><circle cx="17.8" cy="17.8" r="1.5"/><circle cx="12" cy="20.2" r="1.5"/><circle cx="6.2" cy="17.8" r="1.5"/><circle cx="3.8" cy="12" r="1.5"/><circle cx="6.2" cy="6.2" r="1.5"/></svg>';
         var TAB_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 
+        var TAB_QIBLA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M15.6 8.4l-1.9 5.3-5.3 1.9 1.9-5.3z"/></svg>';
+        var TAB_ZAKAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 7.5h8"/><path d="M8.2 12h.01M12 12h.01M15.8 12h.01M8.2 15.6h.01M12 15.6h.01M15.8 15.6h.01"/></svg>';
+
         /* ---------- shell ---------- */
         function shell() {
             root.innerHTML =
@@ -987,16 +994,20 @@
                 '<button class="search-clear" type="button" aria-label="مسح البحث" hidden>×</button></div>' +
                 '<main id="view"></main>' +
                 '<main id="extra" hidden></main>' +
-                '<footer class="foot">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
-                '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.<br>' +
-                'العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.' +
+                /* السطر بتاع الصدقة الجارية بيظهر في كل الصفحات، وباقي الفوتر على الرئيسية بس
+                   (views.css بيخفيه برّه الرئيسية بالكلاس fh). */
+                '<footer class="foot"><span class="fh">النصوص من كتاب <strong>حصن المسلم</strong> للشيخ سعيد بن علي بن وهف القحطاني، من موقع ' +
+                '<a href="https://www.hisnmuslim.com" target="_blank" rel="noopener noreferrer">hisnmuslim.com</a>.</span><br class="fh">' +
+                '<span class="fh">العدّادات محفوظة في متصفحك فقط، ولا تُرسل إلى أي مكان. لا إعلانات ولا تتبّع.</span>' +
                 '<p class="dedication">صدقة جارية باسم المرحوم قدري صبحي سليمان</p>' +
-                '<br><button class="resetall" type="button">تصفير عدّادات اليوم</button>' +
+                '<br class="fh"><button class="resetall fh" type="button">تصفير عدّادات اليوم</button>' +
                 '</footer></div>' +
                 '<nav class="tabbar" aria-label="أقسام الموقع">' +
                     '<a class="tab" data-tab="home" href="#/" data-route="/"><span class="tab-ico">' + TAB_HOME + '</span>الرئيسية</a>' +
                     '<a class="tab" data-tab="tasbih" href="#/tasbih" data-route="/tasbih"><span class="tab-ico">' + TAB_BEADS + '</span>المسبحة</a>' +
                     '<a class="tab" data-tab="prayer" href="#/prayer" data-route="/prayer"><span class="tab-ico">' + TAB_CLOCK + '</span>المواقيت</a>' +
+                    '<a class="tab" data-tab="qibla" href="#/qibla" data-route="/qibla"><span class="tab-ico">' + TAB_QIBLA + '</span>القبلة</a>' +
+                    '<a class="tab" data-tab="zakat" href="#/zakat" data-route="/zakat"><span class="tab-ico">' + TAB_ZAKAT + '</span>الزكاة</a>' +
                 '</nav>' +
                 '<div class="installbar" hidden>' +
                     '<div class="install-box">' +
@@ -1303,4 +1314,3 @@
         }
     }
 })();
-

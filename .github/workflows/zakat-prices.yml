@@ -1,0 +1,42 @@
+# أسعار حاسبة الزكاة: السعر العالمي للدهب والفضة (دولار للأونصة) + سعر الدولار
+# مقابل الجنيه المصري، بيتحدّث مرة كل يوم وبيتكتب في zakat-prices.json اللي
+# صفحة حاسبة الزكاة بتقراه.
+#
+# لو الجلب فشل، الجوب بيفشل ومابيكتبش حاجة — الصفحة تفضل على آخر سعر صحيح
+# وبتقول تاريخه، ومابتخمّنش سعر من عندها.
+name: Zakat prices
+
+on:
+  schedule:
+    - cron: '23 2 * * *'   # 04:23 القاهرة (UTC+2)، بعيد عن الزحمة على رأس الساعة
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zakat-prices
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: جلب الأسعار وحساب سعر الجرام
+        run: python3 .github/scripts/zakat-prices.py
+
+      - name: حفظ الملف لو اتغير
+        run: |
+          set -euo pipefail
+          git config user.name 'azkarak-bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add zakat-prices.json
+          if git diff --staged --quiet; then
+            echo 'السعر زي ما هو — مفيش كوميت'
+            exit 0
+          fi
+          git commit -m 'zakat: تحديث أسعار الدهب والفضة'
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
+          git push
