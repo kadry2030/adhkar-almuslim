@@ -3,7 +3,11 @@
 # مفيش إرسال لأي حد تاني: الفلتر على الـtag نفسه، ومفيش استهداف لـ"Subscribed Users".
 #
 # التوقيت: القاهرة UTC+2 شتاءً وUTC+3 صيفاً (التوقيت الصيفي المصري)، فكل ميعاد له كرونين
-# والجوب بيحسب ساعة القاهرة بنفسه ويبعت بس لو الميعاد صح — كده التوقيت الصيفي مش بيزحّ الميعاد.
+# والجوب بيحسب ساعة القاهرة بنفسه ويبعت بس لو الميعاد صح.
+#
+# جيت هَب بيتأخر في تشغيل الـcron ساعات دقايق وساعات ساعات، فبعد الميعاد بنسمح بمهلة:
+# الصباح والمساء لحد ٤ ساعات، النوم لحد ساعة ونص — مع علامة في state/last-sent.json
+# تمنع أي إرسال مكرر لنفس الفئة في نفس اليوم.
 name: Adhkar push
 
 on:
@@ -30,12 +34,14 @@ on:
         default: 'false'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   send:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: اختيار الفئة
         id: pick
         run: |
@@ -45,16 +51,37 @@ jobs:
             now=$(TZ=Africa/Cairo date +%H:%M)
             mins=$((10#${now%%:*} * 60 + 10#${now##*:}))
             slot=""
-            if [ "$mins" -ge 390 ] && [ "$mins" -lt 435 ]; then slot=morning; fi
-            if [ "$mins" -ge 960 ] && [ "$mins" -lt 1005 ]; then slot=evening; fi
-            if [ "$mins" -ge 1320 ] && [ "$mins" -lt 1365 ]; then slot=sleep; fi
+            # المهلة بعد كل ميعاد: الصباح والمساء ٤ ساعات، النوم ساعة ونص (مش منطقي تنبيه نوم بعد نص الليل)
+            if [ "$mins" -ge 390 ] && [ "$mins" -lt 630 ]; then slot=morning; fi
+            if [ "$mins" -ge 960 ] && [ "$mins" -lt 1200 ]; then slot=evening; fi
+            if [ "$mins" -ge 1320 ] && [ "$mins" -lt 1410 ]; then slot=sleep; fi
             echo "Cairo time now: $now"
           fi
           echo "slot=$slot" >> "$GITHUB_OUTPUT"
           if [ -z "$slot" ]; then echo "مفيش ميعاد مطابق — مفيش إرسال"; fi
 
-      - name: بناء الرسالة
+      - name: هل اتبعت خلاص النهاردة؟
         if: steps.pick.outputs.slot != ''
+        id: state
+        run: |
+          set -euo pipefail
+          slot="${{ steps.pick.outputs.slot }}"
+          today=$(TZ=Africa/Cairo date +%F)
+          echo "today=$today" >> "$GITHUB_OUTPUT"
+          sent=""
+          if [ -f state/last-sent.json ]; then
+            sent=$(jq -r --arg s "$slot" '.[$s] // ""' state/last-sent.json)
+          fi
+          echo "آخر إرسال لـ$slot: ${sent:-مفيش}"
+          if [ "$sent" = "$today" ] && [ "${{ github.event.inputs.dry_run || 'false' }}" != "true" ] && [ "${{ github.event.inputs.test || 'false' }}" != "true" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "اتبعت خلاص النهاردة — مفيش إرسال تاني"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: بناء الرسالة
+        if: steps.pick.outputs.slot != '' && steps.state.outputs.already == 'false'
         id: payload
         run: |
           set -euo pipefail
@@ -103,7 +130,8 @@ jobs:
           jq '{headings, contents, url, filters}' payload.json
 
       - name: إرسال
-        if: steps.pick.outputs.slot != ''
+        if: steps.pick.outputs.slot != '' && steps.state.outputs.already == 'false'
+        id: send
         env:
           KEY_WITH_UNDERSCORES: ${{ secrets.ONESIGNAL_REST_KEY }}
           KEY_PLAIN: ${{ secrets.ONESIGNALRESTKEY }}
@@ -123,6 +151,7 @@ jobs:
               echo "- الفئة: ${{ steps.pick.outputs.slot }}"
               echo "- المفتاح موجود: نعم"
             } >> "$GITHUB_STEP_SUMMARY"
+            echo "sent=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           code=$(curl -sS -o response.json -w '%{http_code}' \
@@ -139,3 +168,18 @@ jobs:
             jq -r '"- id: \(.id)\n- recipients: \(.recipients)\n- errors: \(.errors // "none")"' response.json 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" != "200" ]; then exit 1; fi
+          echo "sent=true" >> "$GITHUB_OUTPUT"
+
+      - name: تسجيل الإرسال
+        if: steps.send.outputs.sent == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p state
+          [ -f state/last-sent.json ] || echo '{}' > state/last-sent.json
+          jq --arg s "${{ steps.pick.outputs.slot }}" --arg d "${{ steps.state.outputs.today }}" '.[$s] = $d' \
+            state/last-sent.json > state/tmp.json && mv state/tmp.json state/last-sent.json
+          git config user.name "adhkar-push-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add state/last-sent.json
+          git commit -m "state: sent ${{ steps.pick.outputs.slot }} on ${{ steps.state.outputs.today }}"
+          git push
