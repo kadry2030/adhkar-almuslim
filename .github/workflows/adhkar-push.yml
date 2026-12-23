@@ -171,7 +171,8 @@ jobs:
           echo "sent=true" >> "$GITHUB_OUTPUT"
 
       - name: تسجيل الإرسال
-        if: steps.send.outputs.sent == 'true'
+        # الإرسال التجريبي ميسجّلش علامة، وإلا يمنع إرسال الميعاد الحقيقي في نفس اليوم
+        if: steps.send.outputs.sent == 'true' && github.event.inputs.test != 'true'
         run: |
           set -euo pipefail
           mkdir -p state
