@@ -576,8 +576,9 @@
         if (zk.edited) {
             return 'السعر اللي كتبته إنت (مش السعر العالمي) — النهاردة ' + zkDay(new Date().toISOString()) + '.';
         }
-        var line = 'السعر العالمي — اتاخد في ' + zkWhen(p.updated_at) + ' (القاهرة)' +
-            (src.length ? ' من ' + src.join(' و ') : '') + '.';
+        var line = 'السعر من السوق المصري — اتاخد في ' + zkWhen(p.updated_at) + ' (القاهرة)' +
+            (src.length ? ' من ' + src.join(' و ') : '') +
+            (p.silver && p.silver.source ? '، والفضة من ' + p.silver.source : '') + '.';
         if (zkAgeHours(p.updated_at) > 48) {
             line += ' السعر ده قديم — راجعه قبل ما تعتمد على الحساب.';
         }
@@ -598,7 +599,7 @@
 
             '<section class="zk-card">' +
                 '<h3 class="zk-h">سعر الذهب والفضة</h3>' +
-                '<div class="zk-row"><label for="zk-gold">سعر جرام الذهب عيار 24</label>' +
+                '<div class="zk-row"><label for="zk-gold">سعر جرام الدهب عيار 21 (سوق مصري)</label>' +
                     '<input id="zk-gold" class="zk-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
                     '<span class="zk-u">ج.م</span></div>' +
                 '<div class="zk-row"><label for="zk-silver">سعر جرام الفضة</label>' +
@@ -630,6 +631,8 @@
                 field('zk-shares', 'أسهم واستثمارات') +
                 field('zk-goods', 'بضاعة للتجارة') +
                 field('zk-due-in', 'فلوس لك عند الناس') +
+                field('zk-usd', 'دولار (USD)', 'دولار') +
+                '<p class="zk-calc" id="zk-usd-val"></p>' +
             '</section>' +
 
             '<section class="zk-card">' +
@@ -646,9 +649,9 @@
                 '<li>الدهب اللي بتتلبس فيه (الحلي) فيه خلاف بين العلماء؛ الحاسبة بتحسبه ضمن مالك.</li>' +
                 '<li>الدهب اللي معاك بيتحسب بسعر العيار اللي تختاره؛ والنصاب على عيار 21 زي دار الإفتاء.</li>' +
             '</ul>' +
-            '<p class="zk-foot">سعر الذهب المستخدم هو السعر العالمي، وسعر السوق في مصر بيبقى أعلى منه شوية. لو عايز تحسب على سعر السوق، عدّل السعر بنفسك.</p>' +
+            '<p class="zk-foot">السعر المستخدم هو سعر السوق المصري (سعر بيع المستهلك). المحلات بتختلف شوية عن بعضها، فلو المحل اللي بتتعامل معاه بيدي سعر تاني، عدّل السعر بنفسك.</p>' +
             '<p class="zk-foot">دي حاسبة مش فتوى — لو حالتك فيها تفاصيل، اسأل عالم.</p>' +
-            '<p class="zk-foot zk-foot-src">الطريقة: النصاب على مذهب دار الإفتاء المصرية — 85 جرام من الدهب عيار 21، يعني 85 × سعر الجرام عيار 24 × 21÷24. ونصاب الفضة 595 جرام. والمقدار ربع العشر (2.5%) من صافي المال بعد خصم الديون.</p>';
+            '<p class="zk-foot zk-foot-src">الطريقة: النصاب على مذهب دار الإفتاء المصرية — 85 جرام من الدهب عيار 21، يعني 85 × سعر جرام عيار 21 في السوق المصري. ونصاب الفضة 595 جرام. والمقدار ربع العشر (2.5%) من صافي المال بعد خصم الديون.</p>';
     }
 
     function zkPaint() {
@@ -665,12 +668,24 @@
         var goldG = val('zk-gold-g');
         var silverG = val('zk-silver-g');
 
-        var goldFromG = goldG * goldP * karat / 24;
+        var goldFromG = goldG * goldP * karat / 21;
         var silverFromG = silverG * silverP;
         var goldV = goldFromG + val('zk-gold-v');
         var silverV = silverFromG + val('zk-silver-v');
 
-        var assets = val('zk-cash') + val('zk-bank') + goldV + silverV +
+        /* الدولار بيتحوّل بسعر اليوم؛ لو السعر مش موجود مابيتحوّلش بصفر. */
+        var usdRate = zk.prices && zk.prices.fx ? Number(zk.prices.fx.usd_egp) : 0;
+        var usdIn = val('zk-usd');
+        var usdVal = usdRate > 0 ? usdIn * usdRate : 0;
+        var usdLine = el.querySelector('#zk-usd-val');
+        if (usdLine) {
+            if (usdIn <= 0) usdLine.textContent = '';
+            else if (usdRate > 0) usdLine.textContent = '= ' + zkMoney(usdVal) + ' ج.م — الدولار بـ ' + zkMoney(usdRate) +
+                (zk.prices.fx.quoted_at ? ' (' + zkDay(zk.prices.fx.quoted_at) + ')' : '');
+            else usdLine.textContent = 'سعر الدولار مش متاح دلوقتي — المبلغ ده مش داخل في الحساب.';
+        }
+
+        var assets = val('zk-cash') + val('zk-bank') + usdVal + goldV + silverV +
             val('zk-shares') + val('zk-goods') + val('zk-due-in');
         var debts = val('zk-debt');
         var net = assets - debts;
@@ -689,7 +704,7 @@
         /* نصاب الدهب عند دار الإفتاء: 85 جرام عيار 21 = 85 × سعر عيار 24 × 21÷24 */
         /* بنقرّب سعر الجرام عيار 21 لقرشين الأول، عشان الرقم اللي بيتضرب في 85
            هو نفسه اللي مكتوب في السطر — الحساب يبقى قابل للمراجعة بالآلة الحاسبة. */
-        var goldG21 = Math.round(goldP * ZK_GOLD_KARAT / 24 * 100) / 100;
+        var goldG21 = Math.round(goldP * 100) / 100;
         var goldNisab = goldP > 0 ? ZK_GOLD_G * goldG21 : 0;
         var silverNisab = silverP > 0 ? ZK_SILVER_G * silverP : 0;
         var isSilver = zk.standard === 'silver';
@@ -716,8 +731,13 @@
         h += '<div class="zk-line"><span>' + nisabLabel + '</span><b>' + (nisab > 0 ? zkMoney(nisab) : '—') + '</b></div>';
         h += '<div class="zk-line"><span>النسبة</span><b>2.5%</b></div>';
 
+        var stale = !!(zk.prices && !zk.edited && zk.prices.updated_at && zkAgeHours(zk.prices.updated_at) > 24);
         var due = nisab > 0 && net >= nisab;
-        if (nisab <= 0) {
+        if (stale && nisab > 0) {
+            h += '<div class="zk-out none"><span class="k">النتيجة</span><span class="v">السعر مش محدّث</span>' +
+                '<span class="d">آخر سعر متسجل من ' + Math.round(zkAgeHours(zk.prices.updated_at)) +
+                ' ساعة — عشان الحساب مايبقاش على رقم قديم من غير ما تعرف. راجع السعر فوق أو اكتبه بنفسك.</span></div>';
+        } else if (nisab <= 0) {
             h += '<div class="zk-out none"><span class="k">النتيجة</span><span class="v">محتاجين السعر</span>' +
                 '<span class="d">اكتب سعر جرام ' + (isSilver ? 'الفضة' : 'الدهب') + ' فوق عشان نعرف النصاب.</span></div>';
         } else if (due) {
@@ -737,11 +757,12 @@
                 '</p>';
         }
 
-        var priceLine = 'السعر المستخدم: دهب ' + zkMoney(goldP) + ' ج.م للجرام';
+        var priceLine = 'السعر المستخدم: دهب عيار 21 ' + zkMoney(goldP) + ' ج.م للجرام (سوق مصري)';
         if (silverP > 0) priceLine += ' · فضة ' + zkMoney(silverP);
         priceLine += zk.prices && !zk.edited && zk.prices.updated_at
             ? ' — اتاخد في ' + zkWhen(zk.prices.updated_at) + ' (القاهرة).'
             : ' — سعر كتبته إنت.';
+        if (usdRate > 0 && usdIn > 0) priceLine += ' الدولار: ' + zkMoney(usdRate) + ' ج.م.';
         h += '<p class="zk-price">' + priceLine + '</p>';
 
         box.innerHTML = h;
