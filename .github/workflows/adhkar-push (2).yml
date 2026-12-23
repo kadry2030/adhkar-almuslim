@@ -1,0 +1,397 @@
+# تنبيهات أذكار الصباح والمساء والنوم لمستخدمي azkarak.com
+# كل تنبيه بيروح بس للناس اللي فعّلت الفئة دي في الموقع (tags: adhkar_morning / adhkar_evening / adhkar_sleep).
+#
+# الطريقة: الإرسال نفسه مجدول جوه OneSignal بـsend_after، مش معتمد على كرون جيت هَب.
+#   - في ٢٣ ديسمبر ٢٠٢٦ كرون جيت هَب وصل متأخر ٦-٧ ساعات وميعاد ٤ العصر ما وصلش خالص،
+#     فالإرسال الفوري المبني على الـcron كان بيضيع. دلوقتي الميعاد محفوظ عند OneSignal
+#     والجوب بتاعنا بيزوّد الجدول (top-up) قبل ما يخلص، وأي ساعة يشتغل فيها مش بتفرق.
+#   - OneSignal بيقيّم الـtags وقت الإرسال مش وقت الإنشاء (docs: "The send time determines
+#     the audience cutoff"), فاللي ينزّل التطبيق ويفعّل الفئة بعد الجدولة برضه بيوصله.
+#   - send_after أقصاه ٣٠ يوم، فبنجدول ١٤ يوم قدام وبنزوّد كل ما اليوم يقرب يخلص.
+#   - كل رسالة ليها idempotency_key ثابت (uuid من الفئة والتاريخ) فلو الجوب اشتغل مرتين
+#     OneSignal بيرجّع نفس الرسالة بدل ما يبعت تاني.
+#   - قبل ميعاد أي رسالة بـ٤٨ ساعة بنسأل عليها (GET) ولو مش موجودة (اتلغت أو ضاعت)
+#     بنعيد إنشاءها بـgen جديد.
+#
+# الإرسال الفوري (send_now) لسه موجود للحالات الطارئة بس: بيحسب ساعة القاهرة، وبيحترم
+# مهلة ٤ ساعات للصباح والمساء وساعة ونص للنوم، وعلامة state/last-sent.json بتمنع التكرار.
+name: Adhkar push
+
+on:
+  schedule:
+    - cron: '9,39 * * * *'   # كل نص ساعة: تزويد الجدول بس، مفيش إرسال في اللحظة دي
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'topup (تزويد الجدول) أو send_now (إرسال فوري طارئ) أو cancel (إلغاء رسالة مجدولة)'
+        required: true
+        default: 'topup'
+      slot:
+        description: 'لـsend_now: morning / evening / sleep (أو auto من الساعة)'
+        required: false
+        default: 'auto'
+      dry_run:
+        description: 'تجربة بدون إرسال وبدون إنشاء (true/false)'
+        required: true
+        default: 'true'
+      test:
+        description: 'لـsend_now: يضيف كلمة تجربة في نص الرسالة (true/false)'
+        required: false
+        default: 'false'
+      not_before:
+        description: 'لـtopup: تجاهل أي ميعاد قبل الوقت ده (ISO UTC، اختياري)'
+        required: false
+        default: ''
+      message_id:
+        description: 'لـcancel: معرّف الرسالة المجدولة اللي عايز تلغيها'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+# تشغيل واحد بس في نفس الوقت: النبضة ممكن توصل كذا مرة ورا بعضها، والجوب بيكتب في
+# state/schedule.json فمش عايزين تشغيلين يتسابقوا.
+concurrency:
+  group: adhkar-push
+  cancel-in-progress: false
+
+env:
+  APP_ID: '4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb'
+  API: 'https://api.onesignal.com'
+  HORIZON_DAYS: '14'
+  MIN_LEAD_MINUTES: '120'
+
+jobs:
+  topup:
+    if: github.event.inputs.action != 'send_now' && github.event.inputs.action != 'cancel'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: مفتاح OneSignal
+        id: key
+        env:
+          KEY_WITH_UNDERSCORES: ${{ secrets.ONESIGNAL_REST_KEY }}
+          KEY_PLAIN: ${{ secrets.ONESIGNALRESTKEY }}
+        run: |
+          set -euo pipefail
+          k="${KEY_WITH_UNDERSCORES:-${KEY_PLAIN:-}}"
+          if [ -z "$k" ]; then
+            echo "مفيش مفتاح: محتاجين سر باسم ONESIGNAL_REST_KEY أو ONESIGNALRESTKEY في Settings ← Secrets and variables ← Actions"
+            exit 1
+          fi
+          echo "::add-mask::$k"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+
+      - name: تزويد جدول OneSignal
+        id: topup
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          NOT_BEFORE: ${{ github.event.inputs.not_before || '' }}
+        run: |
+          set -euo pipefail
+          : "${KEY:?missing KEY}"
+          APP_ID="${APP_ID:-4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb}"
+          API="${API:-https://api.onesignal.com}"
+          HORIZON_DAYS="${HORIZON_DAYS:-14}"
+          MIN_LEAD_MINUTES="${MIN_LEAD_MINUTES:-120}"
+          DRY_RUN="${DRY_RUN:-false}"
+          NOT_BEFORE="${NOT_BEFORE:-}"
+
+          mkdir -p state
+          [ -f state/schedule.json ] || echo '{"messages":[]}' > state/schedule.json
+          work=$(mktemp)
+          jq -e '.messages = (.messages // [])' state/schedule.json > "$work" || { echo "ملف الجدول مش سليم"; exit 1; }
+
+          now=$(date +%s)
+          nb=0
+          if [ -n "$NOT_BEFORE" ]; then nb=$(date -d "$NOT_BEFORE" +%s); fi
+
+          title_for(){ case "$1" in morning) echo "أذكار الصباح";; evening) echo "أذكار المساء";; sleep) echo "أذكار النوم";; esac; }
+          body_for(){ case "$1" in
+            morning) echo "صباح الخير — حان وقت أذكار الصباح. اضغط لقراءتها.";;
+            evening) echo "حان وقت أذكار المساء. اضغط لقراءتها.";;
+            sleep) echo "قبل ما تنام، خد دقايق لأذكار النوم. اضغط لقراءتها.";; esac; }
+          url_for(){ case "$1" in morning) echo "https://azkarak.com/#/c/27";; evening) echo "https://azkarak.com/#/c/133";; sleep) echo "https://azkarak.com/#/c/28";; esac; }
+          tag_for(){ case "$1" in morning) echo adhkar_morning;; evening) echo adhkar_evening;; sleep) echo adhkar_sleep;; esac; }
+          time_for(){ case "$1" in morning) echo 06:30;; evening) echo 16:00;; sleep) echo 22:00;; esac; }
+
+          created=0; kept=0; recreated=0; skipped=0; soft=0
+          for d in $(seq 0 $((HORIZON_DAYS-1))); do
+            day=$(TZ=Africa/Cairo date -d "+$d days" +%F)
+            for slot in morning evening sleep; do
+              hm=$(time_for "$slot")
+              epoch=$(TZ=Africa/Cairo date -d "$day $hm:00" +%s)
+              if [ "$epoch" -le $((now + MIN_LEAD_MINUTES*60)) ]; then skipped=$((skipped+1)); continue; fi
+              if [ "$epoch" -lt "$nb" ]; then skipped=$((skipped+1)); continue; fi
+              send_after=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
+              entry=$(jq -c --arg s "$slot" --arg d "$day" '[.messages[]|select(.slot==$s and .date==$d)][0] // empty' "$work")
+              id=""; gen=1
+              if [ -n "$entry" ]; then
+                id=$(echo "$entry" | jq -r '.id // ""')
+                gen=$(echo "$entry" | jq -r '.gen // 1')
+              fi
+              if [ -n "$id" ] && [ "$epoch" -lt $((now+172800)) ]; then
+                code=$(curl -sS -o "$work.get" -w '%{http_code}' "$API/notifications/$id?app_id=$APP_ID" -H "Authorization: Key $KEY") || code=000
+                echo "GET $slot $day HTTP $code $(jq -c '{completed_at,queued_at,send_after,canceled,errored,failed,successful,remaining,queued}' "$work.get" 2>/dev/null || echo '?')"
+                if [ "$code" = "404" ]; then
+                  echo "الرسالة $id لـ$slot $day مش موجودة — إعادة إنشاء"
+                  id=""
+                fi
+              fi
+              if [ -n "$id" ]; then kept=$((kept+1)); continue; fi
+              if [ -n "$entry" ]; then gen=$((gen+1)); recreated=$((recreated+1)); fi
+              idem=$(python3 -c 'import uuid,sys;print(uuid.uuid5(uuid.NAMESPACE_URL,sys.argv[1]))' "azkarak:adhkar:$slot:$day:$gen")
+              payload=$(jq -n --arg app "$APP_ID" --arg t "$(title_for "$slot")" --arg b "$(body_for "$slot")" \
+                --arg u "$(url_for "$slot")" --arg tag "$(tag_for "$slot")" --arg sa "$send_after" --arg ik "$idem" \
+                '{app_id:$app, headings:{ar:$t,en:$t}, contents:{ar:$b,en:$b}, url:$u,
+                  chrome_web_icon:"https://azkarak.com/icon-256.png",
+                  filters:[{field:"tag",key:$tag,relation:"=",value:"1"}],
+                  send_after:$sa, idempotency_key:$ik}')
+              if [ "$DRY_RUN" = "true" ]; then
+                echo "[dry] $slot $day -> $send_after (idem $idem)"
+                continue
+              fi
+              code=$(curl -sS -o "$work.resp" -w '%{http_code}' -X POST "$API/notifications" -H "Authorization: Key $KEY" -H "Content-Type: application/json" --data-binary "$payload") || code=000
+              newid=$(jq -r '.id // ""' "$work.resp" 2>/dev/null || echo "")
+              if [ "$code" != "200" ] || [ -z "$newid" ] || [ "$newid" = "null" ]; then
+                case "$code" in
+                  000|429|5*)
+                    # عطل مؤقت (شبكة أو ضغط على OneSignal): منفشلش الجوب عشان ما نبعتش إيميل فشل
+                    # لكل محاولة — النبضة الجاية بعد نص ساعة بتحاول تاني، والـidempotency بتمنع التكرار.
+                    echo "::warning::فشل مؤقت في جدولة $slot $day (HTTP $code) — هيتعاد في التشغيل الجاي"
+                    [ -f "$work.resp" ] && cat "$work.resp" || true
+                    soft=$((soft+1)); continue
+                    ;;
+                  *)
+                    echo "::error::فشل جدولة $slot $day: HTTP $code"; cat "$work.resp" || true; exit 1
+                    ;;
+                esac
+              fi
+              echo "اتجدول $slot $day -> $send_after ($newid)"
+              jq --arg s "$slot" --arg d "$day" --arg sa "$send_after" --arg id "$newid" --argjson gen "$gen" \
+                '.messages = ([.messages[]|select(.slot!=$s or .date!=$d)] + [{slot:$s,date:$d,send_after:$sa,id:$id,gen:$gen}])' \
+                "$work" > "$work.n" && mv "$work.n" "$work"
+              created=$((created+1))
+            done
+          done
+
+          cutoff=$(TZ=Africa/Cairo date -d "-3 days" +%F)
+          jq --arg c "$cutoff" '.messages |= map(select(.date >= $c))' "$work" > "$work.p" && mv "$work.p" "$work"
+
+          changed=false
+          if [ "$DRY_RUN" != "true" ]; then
+            if ! diff -q <(jq -S .messages state/schedule.json) <(jq -S .messages "$work") >/dev/null; then changed=true; fi
+            jq --arg ts "$(date -u +%FT%TZ)" --arg app "$APP_ID" '.updated_at=$ts | .app_id=$app' "$work" > "$work.f" && mv "$work.f" "$work"
+            cp "$work" state/schedule.json
+          fi
+          echo "created=$created kept=$kept recreated=$recreated skipped=$skipped soft=$soft changed=$changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: تسجيل الجدول
+        if: steps.topup.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "adhkar-push-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add state/schedule.json
+          git commit -m "schedule: top-up $(date -u +%FT%TZ)"
+          git push
+
+      - name: ملخص
+        if: always()
+        run: |
+          {
+            echo "### جدول الأذكار"
+            echo "- تم إنشاء: ${{ steps.topup.outputs.created || '0' }}"
+            echo "- موجود بالفعل: ${{ steps.topup.outputs.kept || '0' }}"
+            echo "- اتلغى واتعاد: ${{ steps.topup.outputs.recreated || '0' }}"
+            echo "- اتخطى (وقت فات أو not_before): skipped"
+            echo "- اتغيّر الملف: ${{ steps.topup.outputs.changed || 'false' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cancel:
+    if: github.event.inputs.action == 'cancel'
+    runs-on: ubuntu-latest
+    steps:
+      - name: مفتاح OneSignal
+        id: key
+        env:
+          KEY_WITH_UNDERSCORES: ${{ secrets.ONESIGNAL_REST_KEY }}
+          KEY_PLAIN: ${{ secrets.ONESIGNALRESTKEY }}
+        run: |
+          set -euo pipefail
+          k="${KEY_WITH_UNDERSCORES:-${KEY_PLAIN:-}}"
+          if [ -z "$k" ]; then
+            echo "مفيش مفتاح: محتاجين سر باسم ONESIGNAL_REST_KEY أو ONESIGNALRESTKEY"
+            exit 1
+          fi
+          echo "::add-mask::$k"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+
+      - name: إلغاء رسالة مجدولة
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+          MSG: ${{ github.event.inputs.message_id || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MSG" ]; then echo "محتاجين message_id"; exit 1; fi
+          code=$(curl -sS -o cancel.json -w '%{http_code}' -X DELETE "$API/notifications/$MSG?app_id=$APP_ID" -H "Authorization: Key $KEY") || code=000
+          echo "HTTP $code"
+          cat cancel.json || true
+          {
+            echo "### إلغاء رسالة"
+            echo "- الرسالة: $MSG"
+            echo "- HTTP: $code"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != "200" ]; then exit 1; fi
+
+  send_now:
+    if: github.event.inputs.action == 'send_now'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: اختيار الفئة
+        id: pick
+        run: |
+          set -euo pipefail
+          slot="${{ github.event.inputs.slot || 'auto' }}"
+          if [ "$slot" = "auto" ]; then
+            now=$(TZ=Africa/Cairo date +%H:%M)
+            mins=$((10#${now%%:*} * 60 + 10#${now##*:}))
+            slot=""
+            if [ "$mins" -ge 390 ] && [ "$mins" -lt 630 ]; then slot=morning; fi
+            if [ "$mins" -ge 960 ] && [ "$mins" -lt 1200 ]; then slot=evening; fi
+            if [ "$mins" -ge 1320 ] && [ "$mins" -lt 1410 ]; then slot=sleep; fi
+            echo "Cairo time now: $now"
+          fi
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          if [ -z "$slot" ]; then echo "مفيش ميعاد مطابق — مفيش إرسال"; fi
+
+      - name: هل اتبعت خلاص النهاردة؟
+        if: steps.pick.outputs.slot != ''
+        id: state
+        run: |
+          set -euo pipefail
+          slot="${{ steps.pick.outputs.slot }}"
+          today=$(TZ=Africa/Cairo date +%F)
+          echo "today=$today" >> "$GITHUB_OUTPUT"
+          sent=""
+          if [ -f state/last-sent.json ]; then
+            sent=$(jq -r --arg s "$slot" '.[$s] // ""' state/last-sent.json)
+          fi
+          echo "آخر إرسال لـ$slot: ${sent:-مفيش}"
+          if [ "$sent" = "$today" ] && [ "${{ github.event.inputs.dry_run || 'false' }}" != "true" ] && [ "${{ github.event.inputs.test || 'false' }}" != "true" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "اتبعت خلاص النهاردة — مفيش إرسال تاني"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: بناء الرسالة
+        if: steps.pick.outputs.slot != '' && steps.state.outputs.already == 'false'
+        id: payload
+        run: |
+          set -euo pipefail
+          slot="${{ steps.pick.outputs.slot }}"
+          case "$slot" in
+            morning)
+              title="أذكار الصباح"
+              body="صباح الخير — حان وقت أذكار الصباح. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/27"
+              tag="adhkar_morning"
+              ;;
+            evening)
+              title="أذكار المساء"
+              body="حان وقت أذكار المساء. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/133"
+              tag="adhkar_evening"
+              ;;
+            sleep)
+              title="أذكار النوم"
+              body="قبل ما تنام، خد دقايق لأذكار النوم. اضغط لقراءتها."
+              url="https://azkarak.com/#/c/28"
+              tag="adhkar_sleep"
+              ;;
+            *)
+              echo "فئة غير معروفة: $slot"; exit 1
+              ;;
+          esac
+          if [ "${{ github.event.inputs.test || 'false' }}" = "true" ]; then
+            body="تجربة — $body"
+          fi
+          jq -n \
+            --arg app "4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb" \
+            --arg title "$title" \
+            --arg body "$body" \
+            --arg url "$url" \
+            --arg tag "$tag" \
+            '{
+              app_id: $app,
+              headings: { ar: $title, en: $title },
+              contents: { ar: $body, en: $body },
+              url: $url,
+              chrome_web_icon: "https://azkarak.com/icon-256.png",
+              filters: [ { field: "tag", key: $tag, relation: "=", value: "1" } ]
+            }' > payload.json
+          echo "--- الرسالة ---"
+          jq '{headings, contents, url, filters}' payload.json
+
+      - name: إرسال
+        if: steps.pick.outputs.slot != '' && steps.state.outputs.already == 'false'
+        id: send
+        env:
+          KEY_WITH_UNDERSCORES: ${{ secrets.ONESIGNAL_REST_KEY }}
+          KEY_PLAIN: ${{ secrets.ONESIGNALRESTKEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          ONESIGNAL_REST_KEY="${KEY_WITH_UNDERSCORES:-}"
+          if [ -z "$ONESIGNAL_REST_KEY" ]; then ONESIGNAL_REST_KEY="${KEY_PLAIN:-}"; fi
+          if [ -z "$ONESIGNAL_REST_KEY" ]; then
+            echo "مفيش مفتاح: محتاجين سر باسم ONESIGNAL_REST_KEY أو ONESIGNALRESTKEY في Settings ← Secrets and variables ← Actions"
+            exit 1
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "تجربة بدون إرسال (dry run) — مفيش طلب اتبعت"
+            {
+              echo "### تجربة بدون إرسال"
+              echo "- الفئة: ${{ steps.pick.outputs.slot }}"
+              echo "- المفتاح موجود: نعم"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "sent=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=$(curl -sS -o response.json -w '%{http_code}' \
+            -X POST https://api.onesignal.com/notifications \
+            -H "Authorization: Key $ONESIGNAL_REST_KEY" \
+            -H "Content-Type: application/json" \
+            --data-binary @payload.json)
+          echo "HTTP $code"
+          jq '{id, recipients, errors, warnings}' response.json 2>/dev/null || cat response.json
+          {
+            echo "### نتيجة الإرسال"
+            echo "- الفئة: ${{ steps.pick.outputs.slot }}"
+            echo "- HTTP: $code"
+            jq -r '"- id: \(.id)\n- recipients: \(.recipients)\n- errors: \(.errors // "none")"' response.json 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != "200" ]; then exit 1; fi
+          echo "sent=true" >> "$GITHUB_OUTPUT"
+
+      - name: تسجيل الإرسال
+        # الإرسال التجريبي ميسجّلش علامة، وإلا يمنع إرسال الميعاد الحقيقي في نفس اليوم
+        if: steps.send.outputs.sent == 'true' && github.event.inputs.test != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p state
+          [ -f state/last-sent.json ] || echo '{}' > state/last-sent.json
+          jq --arg s "${{ steps.pick.outputs.slot }}" --arg d "${{ steps.state.outputs.today }}" '.[$s] = $d' \
+            state/last-sent.json > state/tmp.json && mv state/tmp.json state/last-sent.json
+          git config user.name "adhkar-push-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add state/last-sent.json
+          git commit -m "state: sent ${{ steps.pick.outputs.slot }} on ${{ steps.state.outputs.today }}"
+          git push
