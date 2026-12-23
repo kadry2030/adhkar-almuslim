@@ -3,7 +3,7 @@
    Bump CACHE_VERSION whenever the files change; old caches are deleted on activate. */
 'use strict';
 
-var CACHE_VERSION = 'v23';
+var CACHE_VERSION = 'v24';
 var CACHE = 'adhkar-almuslim-' + CACHE_VERSION;
 var BASE = self.registration.scope;
 var INDEX = BASE + 'index.html';
@@ -30,7 +30,10 @@ var SHELL = [
 self.addEventListener('install', function (event) {
     event.waitUntil((async function () {
         var cache = await caches.open(CACHE);
-        await cache.addAll(SHELL);
+        /* cache: 'reload' — من غيرها الـ precache بياخد الملفات من كاش الـ HTTP بتاع
+           المتصفح (GitHub Pages بيدّي max-age=600)، فالمتصفح بيفضل على نسخة قديمة
+           حتى بعد ما الـ service worker الجديد يتثبت. */
+        await cache.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); }));
         await self.skipWaiting();
     })());
 });
