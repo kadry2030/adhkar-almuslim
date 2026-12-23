@@ -137,6 +137,30 @@
         return !!(window.navigator && window.navigator.standalone === true);
     }
 
+    /* ---------------- analytics (GA4) ----------------
+       gtag() is declared inline in index.html. If it is missing (offline, blocked by an
+       extension) the event is dropped quietly: analytics must never break the app. */
+    function gaEvent(name, params) {
+        try {
+            var payload = {};
+            for (var k in (params || {})) {
+                if (Object.prototype.hasOwnProperty.call(params, k)) payload[k] = params[k];
+            }
+            if (typeof window.gtag === 'function') {
+                window.gtag('event', name, payload);
+            } else {
+                window.dataLayer = window.dataLayer || [];
+                payload.event = name;
+                window.dataLayer.push(payload);
+            }
+        } catch (e) {}
+    }
+
+    /* 'standalone' = opened from the installed app, 'browser' = a normal tab. */
+    function appMode() {
+        return isStandalone() ? 'standalone' : 'browser';
+    }
+
     /* '' = not an iPhone/iPad; 'safari' = Safari (Add to Home Screen works);
        'other' = Chrome, Firefox or an in-app browser on iOS. */
     function iosBrowser() {
@@ -158,9 +182,16 @@
             installPrompt = null;
             installInstalled = true;
             writeInstallPref({ hideUntil: Date.now() + INSTALLED_MS });
+            gaEvent('pwa_install', {});
             installChanged();
         });
     }
+
+    /* One marker per app open, so the reports can separate the installed app from the browser. */
+    (function trackAppOpen() {
+        var mode = appMode();
+        gaEvent(mode === 'standalone' ? 'app_open_standalone' : 'app_open_browser', { app_mode: mode });
+    })();
 
     /* ---------------- app ---------------- */
     function createApp(root, options) {
@@ -228,6 +259,7 @@
 
         function navigate(route, push) {
             state.route = route;
+            trackRoute(route);
             if (useHash && push !== false) {
                 if (parseHash() !== route) window.location.hash = route;
             }
@@ -239,7 +271,31 @@
         function onHashChange() {
             if (!useHash) return;
             var r = parseHash();
-            if (r !== state.route) { state.route = r; render(); }
+            if (r !== state.route) { state.route = r; render(); trackRoute(r); }
+        }
+
+        /* ---------- analytics: one page_view per route ----------
+           The app is a single page, so gtag's own page_view only ever reports the landing
+           URL. Every chapter (and the new tabs) sends its own page_view with the chapter
+           name as the page title, which puts chapters straight into the standard Pages
+           report without any custom-dimension setup. */
+        var trackedRoute = null;
+        function routeTitle(route) {
+            var m = route.match(/^\/c\/(\d+)/);
+            if (m && byId[m[1]]) return byId[m[1]].title + ' — أذكار المسلم';
+            if (route === '/favs') return 'المفضلة — أذكار المسلم';
+            if (route === '/tasbih') return 'المسبحة — أذكار المسلم';
+            if (route === '/prayer') return 'مواقيت الصلاة — أذكار المسلم';
+            return 'أذكار المسلم — أذكار وأدعية';
+        }
+        function trackRoute(route) {
+            if (!useHash) return; /* a copy mounted in a host page must not report */
+            if (route === trackedRoute) return;
+            trackedRoute = route;
+            gaEvent('page_view', {
+                page_location: (window.location.origin || 'https://azkarak.com') + route,
+                page_title: routeTitle(route)
+            });
         }
 
         /* ---------- counts ---------- */
@@ -303,17 +359,25 @@
             var el = root.querySelector('.card[data-key="' + k + '"]');
             if (el) updateCard(el, ch, n, max);
             updateChapterBar();
-            playSound(finished ? 'done' : 'tap');
+            var chObj = null;
+            var chapterFinished = false;
+            if (finished) {
+                try {
+                    chObj = byId[String(ch)];
+                    chapterFinished = !!(chObj && chapterDone(chObj) && saved.celebrated[ch] !== today());
+                } catch (e) { chapterFinished = false; }
+            }
+            if (!chapterFinished) playSound(finished ? 'done' : 'tap');
             if (finished) {
                 try { window.dispatchEvent(new CustomEvent('adhkar:dhikr-done')); } catch (e) {}
-                try {
-                    var chObj = byId[String(ch)];
-                    if (chObj && chapterDone(chObj) && saved.celebrated[ch] !== today()) {
+                if (chapterFinished) {
+                    try {
                         saved.celebrated[ch] = today();
                         persist();
                         celebrate(chObj);
-                    }
-                } catch (e) {}
+                    } catch (e) {}
+                    playCheer();
+                }
             }
         }
 
@@ -385,6 +449,23 @@
                 try { cheerReturnFocus.focus(); } catch (e) {}
             }
             cheerReturnFocus = null;
+        }
+
+        /* صوت الاحتفال: ملف التصفيق cheer.mp3 جنب باقي الأصوات، وبيحترم زرار الصوت. */
+        var cheerAudio = null;
+
+        function playCheer() {
+            if (!soundOn) return;
+            try {
+                if (!cheerAudio) {
+                    cheerAudio = new Audio('cheer.mp3');
+                    cheerAudio.preload = 'auto';
+                    cheerAudio.volume = 0.55;
+                }
+                if (cheerAudio.currentTime > 0) cheerAudio.currentTime = 0;
+                var p = cheerAudio.play();
+                if (p && p.catch) p.catch(function () {});
+            } catch (e) {}
         }
 
         function celebrate(c) {
@@ -1124,6 +1205,10 @@
             window.addEventListener('scroll', onScroll, { passive: true });
             if (useHash) window.addEventListener('hashchange', onHashChange);
             if (useHash && window.location.hash) { state.route = parseHash(); render(); }
+            /* The landing page is already counted by gtag's own page_view; only a deep
+               link into a chapter or a tab needs a page_view of its own here. */
+            if (state.route === '/') trackedRoute = '/';
+            else trackRoute(state.route);
         }
 
         function unmount() {
