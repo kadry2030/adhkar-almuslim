@@ -3,7 +3,7 @@
    Bump CACHE_VERSION whenever the files change; old caches are deleted on activate. */
 'use strict';
 
-var CACHE_VERSION = 'v27';
+var CACHE_VERSION = 'v28';
 var CACHE = 'adhkar-almuslim-' + CACHE_VERSION;
 var BASE = self.registration.scope;
 var INDEX = BASE + 'index.html';
@@ -14,6 +14,9 @@ var SHELL = [
     './style.css',
     './views.css',
     './site.js',
+    './share-card.js',
+    './share-noto-naskh.woff2',
+    './share-noto-kufi.woff2',
     './extras.js',
     './notify.js',
     './data.js',
