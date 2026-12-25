@@ -901,16 +901,18 @@
                 var n = getCount(c.id, it.n);
                 var isDone = n >= it.count;
                 var isFav = !!saved.favs[k];
-                html += '<article class="card' + (isDone ? ' done' : '') + '" data-key="' + k + '" data-ch="' + c.id + '" data-n="' + it.n + '" data-max="' + it.count + '" role="button" tabindex="0" aria-label="' + escapeHtml(c.title) + '، اضغط للعد">' +
+                html += '<article class="card' + (isDone ? ' done' : '') + '" data-key="' + k + '" data-ch="' + c.id + '" data-n="' + it.n + '" data-max="' + it.count + '" aria-label="' + escapeHtml(c.title) + '، الذكر رقم ' + it.n + '">' +
                     '<div class="card-top"><span class="card-num">' + it.n + '</span>' +
                     '<button class="card-fav' + (isFav ? ' on' : '') + '" data-act="fav" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="حفظ في المفضلة">' + (isFav ? '★' : '☆') + '</button></div>' +
                     '<p class="dhikr">' + escapeHtml(it.text) + '</p>' +
                     '<div class="card-foot">' +
-                    '<span class="pill">' + (isDone ? 'تم ✓' : (n + ' من ' + it.count)) + '</span>' +
+                    '<button type="button" class="pill card-count" aria-label="العد">' + (isDone ? 'تم ✓' : (n + ' من ' + it.count)) + '</button>' +
                     (it.count > 1 ? '<span class="rep">التكرار: ' + it.count + '</span>' : '') +
                     '<span class="hint">' + (isDone ? 'اضغط للتصفير والبدء من جديد' : 'اضغط على البطاقة للعد') + '</span>' +
                     '<button class="card-reset" data-act="reset" aria-label="تصفير هذا الذكر">↺</button>' +
-                    '</div></article>';
+                    '</div>' +
+                    '<div class="card-share-row"><button class="card-share" type="button" data-act="share">' + ICON_SHARE + 'شارك الذكر كصورة</button></div>' +
+                    '</article>';
             });
             return html;
         }
@@ -1136,7 +1138,11 @@
                 if (!card) return;
                 var ch = parseInt(card.getAttribute('data-ch'), 10);
                 var n = parseInt(card.getAttribute('data-n'), 10);
-                if (actEl.getAttribute('data-act') === 'fav') {
+                if (actEl.getAttribute('data-act') === 'share') {
+                    var selected = findItem(ch, n);
+                    var chapter = byId[String(ch)];
+                    if (selected && chapter && window.AdhkarShareCard) window.AdhkarShareCard.open(selected, chapter.title, actEl);
+                } else if (actEl.getAttribute('data-act') === 'fav') {
                     var k = key(ch, n);
                     saved.favs[k] = !saved.favs[k];
                     persist();
@@ -1216,15 +1222,6 @@
             }
         }
 
-        function onKeyDown(e) {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            var card = e.target.closest ? e.target.closest('.card') : null;
-            if (!card) return;
-            e.preventDefault();
-            countingQuiet();
-            bump(parseInt(card.getAttribute('data-ch'), 10), parseInt(card.getAttribute('data-n'), 10), parseInt(card.getAttribute('data-max'), 10));
-        }
-
         var searchTimer = null;
         function onInput(e) {
             if (!e.target.classList || !e.target.classList.contains('search')) return;
@@ -1251,7 +1248,6 @@
             updateInstall();
             document.addEventListener('keydown', onDocKey);
             root.addEventListener('click', onClick);
-            root.addEventListener('keydown', onKeyDown);
             root.addEventListener('input', onInput);
             lastY = window.pageYOffset || 0;
             window.addEventListener('scroll', onScroll, { passive: true });
