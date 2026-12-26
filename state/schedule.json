@@ -314,8 +314,29 @@
       "send_after": "2027-01-07T20:00:00Z",
       "id": "65a48ec9-b9a4-43d2-b03f-b657a1df0e84",
       "gen": 1
+    },
+    {
+      "slot": "morning",
+      "date": "2027-01-08",
+      "send_after": "2027-01-08T04:30:00Z",
+      "id": "1a944a9a-766d-4738-8a85-ff4fe072f6f0",
+      "gen": 1
+    },
+    {
+      "slot": "evening",
+      "date": "2027-01-08",
+      "send_after": "2027-01-08T14:00:00Z",
+      "id": "b04cee77-0273-4de1-8c69-83910199e6e6",
+      "gen": 1
+    },
+    {
+      "slot": "sleep",
+      "date": "2027-01-08",
+      "send_after": "2027-01-08T20:00:00Z",
+      "id": "88ecffdb-308e-48dc-84a5-7a2a34d89a86",
+      "gen": 1
     }
   ],
-  "updated_at": "2026-12-25T00:50:03Z",
+  "updated_at": "2026-12-26T01:06:32Z",
   "app_id": "4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb"
 }
