@@ -6,6 +6,8 @@
         top: 134, bottom: 1140, side: 51, titleTop: 297, titleBottom: 382,
         bodyTop: 399, bodyBottom: 1034, extendedBottom: 1088,
         ornament: 1108, footer: 1232,
+        // The source line rides under the dhikr: the body is fitted above it, never over it.
+        srcGap: 40, srcCeiling: 1078, srcWidth: 860, srcMax: 34, srcMin: 24, srcLeading: 1.4,
         archShoulder: 255, archCurve: 126, archPeak: 70,
         paper: '#faf7f3', panel: '#fffdf8', ink: '#251f21',
         teal: '#315c51', sage: '#a8bbb1', gold: '#886526'
@@ -85,6 +87,36 @@
         return null;
     }
 
+    // The source is one short attribution line: a collection and hadith number, or a surah and ayah.
+    function sourceText(value) {
+        return typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : '';
+    }
+
+    function fitSource(ctx, text) {
+        for (var size = design.srcMax; size >= design.srcMin; size -= 1) {
+            ctx.font = size + 'px AdhkarNaskh';
+            var lines = wrap(ctx, text, design.srcWidth);
+            if (!lines || !lines.length) continue;
+            var metrics = lines.map(function (line) { return ctx.measureText(line); });
+            var lineHeight = size * design.srcLeading;
+            var ascent = metrics[0].actualBoundingBoxAscent;
+            var descent = metrics[metrics.length - 1].actualBoundingBoxDescent;
+            if (metrics.every(function (m) {
+                return Math.max(m.actualBoundingBoxLeft, m.actualBoundingBoxRight) * 2 <= design.srcWidth + 12;
+            })) {
+                return { lines: lines, font: ctx.font, lineHeight: lineHeight, ascent: ascent,
+                    descent: descent, height: ascent + (lines.length - 1) * lineHeight + descent };
+            }
+        }
+        return null;
+    }
+
+    function inkBottom(ctx, layout) {
+        ctx.font = layout.font;
+        var last = ctx.measureText(layout.lines[layout.lines.length - 1]);
+        return layout.baseline + layout.lineHeight * (layout.lines.length - 1) + last.actualBoundingBoxDescent;
+    }
+
     function paintText(ctx, layout, color) {
         ctx.fillStyle = color;
         ctx.font = layout.font;
@@ -114,7 +146,7 @@
         ctx.fillStyle = design.gold; ctx.fill();
     }
 
-    function draw(text, category) {
+    function draw(text, category, source) {
         var canvas = document.createElement('canvas');
         canvas.width = W; canvas.height = H;
         var ctx = canvas.getContext('2d', { alpha: false });
@@ -126,11 +158,19 @@
         var compact = reading.length <= 160;
         // A short comma-ended clause can stand on its own without making dense entries taller.
         if (compact) reading = reading.replace(/([،؛])\s+/gu, '$1\n');
-        var bounds = { top: design.bodyTop, bottom: design.bodyBottom, width: compact ? 908 : 914,
+        var credit = sourceText(source) ? fitSource(ctx, sourceText(source)) : null;
+        var reserve = credit ? design.srcGap + credit.height : 0;
+        var bounds = { top: design.bodyTop, bottom: design.bodyBottom - reserve, width: compact ? 908 : 914,
             family: 'AdhkarNaskh', max: 124, min: 43, leading: 1.31, center: true };
         var body = fit(ctx, reading, bounds);
         if (!body) {
-            body = fit(ctx, reading, Object.assign({}, bounds, { bottom: design.extendedBottom, min: 22, width: 924 }));
+            body = fit(ctx, reading, Object.assign({}, bounds, { bottom: design.extendedBottom - reserve, min: 22, width: 924 }));
+        }
+        // A source too long to wrap is dropped rather than squeezed; the dhikr itself is never cut.
+        if (!body && credit) {
+            credit = null; reserve = 0;
+            body = fit(ctx, reading, Object.assign({}, bounds, { bottom: design.bodyBottom })) ||
+                fit(ctx, reading, Object.assign({}, bounds, { bottom: design.extendedBottom, min: 22, width: 924 }));
         }
         // Never silently truncate an entry. The caller shows an error instead of a partial PNG.
         if (!title || !body) throw new Error('Share card text does not fit');
@@ -139,6 +179,11 @@
         star(ctx, 540, 248, 12);
         paintText(ctx, title, design.teal);
         paintText(ctx, body, design.ink);
+        if (credit) {
+            var creditBaseline = Math.min(inkBottom(ctx, body) + design.srcGap + credit.ascent,
+                design.srcCeiling - credit.height + credit.ascent);
+            paintText(ctx, Object.assign({}, credit, { baseline: creditBaseline }), design.gold);
+        }
         star(ctx, 540, design.ornament, 5);
         ctx.direction = 'ltr'; ctx.font = '600 35px system-ui, sans-serif'; ctx.fillStyle = design.teal;
         ctx.fillText('azkarak.com', 540, design.footer);
@@ -190,7 +235,7 @@
         });
         dlg.showModal();
         loadFonts().then(function () {
-            return dlg.open ? png(draw(item.text, category)) : null;
+            return dlg.open ? png(draw(item.text, category, item.src)) : null;
         }).then(function (blob) {
             if (!blob || !dlg.open) return;
             url = URL.createObjectURL(blob);
