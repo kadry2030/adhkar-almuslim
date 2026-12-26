@@ -905,6 +905,7 @@
                     '<div class="card-top"><span class="card-num">' + it.n + '</span>' +
                     '<button class="card-fav' + (isFav ? ' on' : '') + '" data-act="fav" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="حفظ في المفضلة">' + (isFav ? '★' : '☆') + '</button></div>' +
                     '<p class="dhikr">' + escapeHtml(it.text) + '</p>' +
+                    (it.src ? '<p class="card-src">' + escapeHtml(it.src) + '</p>' : '') +
                     '<div class="card-foot">' +
                     '<button type="button" class="pill card-count" aria-label="العد">' + (isDone ? 'تم ✓' : (n + ' من ' + it.count)) + '</button>' +
                     (it.count > 1 ? '<span class="rep">التكرار: ' + it.count + '</span>' : '') +

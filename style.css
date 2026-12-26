@@ -176,6 +176,13 @@ body {
 }
 .dhikr .ayah { color: var(--ink); }
 
+/* سطر المصدر تحت الدعاء (سورة/آية أو كتاب/رقم الحديث) — بيظهر بس في البطاقات اللي ليها مصدر. */
+.card-src {
+    margin: -8px 0 14px; color: var(--ink-3);
+    font-family: var(--ui); font-size: 12.5px; line-height: 1.7;
+    text-align: start; font-variant-numeric: tabular-nums;
+}
+
 .card-foot { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hair); padding-top: 10px; }
 .pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
