@@ -312,6 +312,8 @@
 
         /* ---------- counts ---------- */
         function key(ch, n) { return ch + ':' + n; }
+        /* نص البطاقة بعد ما العدد يخلص: الإعادة بس من زر «إعادة». */
+        var DONE_HINT = 'تم ✓ — اضغط «إعادة» للبدء من جديد';
         function getCount(ch, n) { return saved.counts[key(ch, n)] || 0; }
 
         /* ---------- sound ---------- */
@@ -365,8 +367,11 @@
         function bump(ch, n, max) {
             var k = key(ch, n);
             var cur = saved.counts[k] || 0;
+            /* خلص العدد: البطاقة بتفضل على «تم ✓» لحد ما المستخدم يدوس «إعادة» بنفسه. */
+            if (cur >= max) return;
             var finished = false;
-            if (cur >= max) { saved.counts[k] = 0; } else { saved.counts[k] = cur + 1; finished = saved.counts[k] >= max; }
+            saved.counts[k] = cur + 1;
+            finished = saved.counts[k] >= max;
             persist();
             var el = root.querySelector('.card[data-key="' + k + '"]');
             if (el) updateCard(el, ch, n, max);
@@ -415,7 +420,7 @@
             var pill = el.querySelector('.pill');
             if (pill) pill.textContent = done ? 'تم ✓' : (getCount(ch, n) + ' من ' + max);
             var hint = el.querySelector('.hint');
-            if (hint) hint.textContent = done ? 'اضغط للتصفير والبدء من جديد' : 'اضغط على البطاقة للعد';
+            if (hint) hint.textContent = done ? DONE_HINT : 'اضغط على البطاقة للعد';
             var bar = el.querySelector('.bar');
             if (bar) bar.setAttribute('aria-label', getCount(ch, n) + ' من ' + max);
         }
@@ -909,8 +914,8 @@
                     '<div class="card-foot">' +
                     '<button type="button" class="pill card-count" aria-label="العد">' + (isDone ? 'تم ✓' : (n + ' من ' + it.count)) + '</button>' +
                     (it.count > 1 ? '<span class="rep">التكرار: ' + it.count + '</span>' : '') +
-                    '<span class="hint">' + (isDone ? 'اضغط للتصفير والبدء من جديد' : 'اضغط على البطاقة للعد') + '</span>' +
-                    '<button class="card-reset" data-act="reset" aria-label="تصفير هذا الذكر">↺</button>' +
+                    '<span class="hint">' + (isDone ? DONE_HINT : 'اضغط على البطاقة للعد') + '</span>' +
+                    '<button class="card-reset" data-act="reset" aria-label="إعادة هذا الذكر">↺ إعادة</button>' +
                     '</div>' +
                     '<div class="card-share-row"><button class="card-share" type="button" data-act="share">' + ICON_SHARE + 'شارك الذكر كصورة</button></div>' +
                     '</article>';
