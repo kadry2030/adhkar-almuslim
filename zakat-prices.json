@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-28T09:58:25Z",
+  "updated_at": "2026-12-29T09:45:50Z",
   "gold": {
     "market": "مصري",
     "source": "goldbullioneg.com",
@@ -11,17 +11,17 @@
       "21": 5615.0,
       "18": 4813.0
     },
-    "quoted_at": "2026-12-28T09:58:25Z"
+    "quoted_at": "2026-12-29T09:45:50Z"
   },
   "silver": {
-    "usd_per_oz": 41.765999,
-    "egp_per_g": 72.35,
+    "usd_per_oz": 42.602001,
+    "egp_per_g": 73.8,
     "source": "api.gold-api.com",
-    "quoted_at": "2026-12-28T09:58:16Z"
+    "quoted_at": "2026-12-29T09:45:23Z"
   },
   "fx": {
-    "usd_egp": 53.881528,
+    "usd_egp": 53.881803,
     "source": "open.er-api.com",
-    "quoted_at": "2026-12-28T00:02:31Z"
+    "quoted_at": "2026-12-29T00:02:31Z"
   }
 }
