@@ -1,27 +1,27 @@
 {
-  "updated_at": "2026-12-30T09:35:37Z",
+  "updated_at": "2026-12-31T09:37:26Z",
   "gold": {
     "market": "مصري",
     "source": "goldbullioneg.com",
     "source_label": "جولد بيليون",
     "karat": 21,
-    "egp_per_g": 5580.0,
+    "egp_per_g": 5575.0,
     "ask": {
-      "24": 6377.0,
-      "21": 5580.0,
-      "18": 4783.0
+      "24": 6371.0,
+      "21": 5575.0,
+      "18": 4779.0
     },
-    "quoted_at": "2026-12-30T09:35:37Z"
+    "quoted_at": "2026-12-31T09:37:26Z"
   },
   "silver": {
-    "usd_per_oz": 41.146,
-    "egp_per_g": 71.2,
+    "usd_per_oz": 42.174999,
+    "egp_per_g": 72.47,
     "source": "api.gold-api.com",
-    "quoted_at": "2026-12-30T09:35:24Z"
+    "quoted_at": "2026-12-31T09:36:56Z"
   },
   "fx": {
-    "usd_egp": 53.819963,
+    "usd_egp": 53.44689,
     "source": "open.er-api.com",
-    "quoted_at": "2026-12-30T00:02:32Z"
+    "quoted_at": "2026-12-31T00:02:31Z"
   }
 }
