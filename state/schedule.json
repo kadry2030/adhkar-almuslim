@@ -2,27 +2,6 @@
   "messages": [
     {
       "slot": "morning",
-      "date": "2026-12-27",
-      "send_after": "2026-12-27T04:30:00Z",
-      "id": "c8122798-ebc1-417d-859f-52563589803e",
-      "gen": 1
-    },
-    {
-      "slot": "evening",
-      "date": "2026-12-27",
-      "send_after": "2026-12-27T14:00:00Z",
-      "id": "7136b153-de79-47ae-8ac1-6d99fa77b8b1",
-      "gen": 1
-    },
-    {
-      "slot": "sleep",
-      "date": "2026-12-27",
-      "send_after": "2026-12-27T20:00:00Z",
-      "id": "a98a6d30-7dbb-4fb5-852c-1732aa89ac9d",
-      "gen": 1
-    },
-    {
-      "slot": "morning",
       "date": "2026-12-28",
       "send_after": "2026-12-28T04:30:00Z",
       "id": "5b6c38fb-91fd-44dc-a660-c4e7b60d53f1",
@@ -356,8 +335,29 @@
       "send_after": "2027-01-12T20:00:00Z",
       "id": "28d7720d-b75a-4ed8-b4d5-a0336ec7432b",
       "gen": 1
+    },
+    {
+      "slot": "morning",
+      "date": "2027-01-13",
+      "send_after": "2027-01-13T04:30:00Z",
+      "id": "213a767b-3bf0-4c6f-99b7-0f66a8b586ca",
+      "gen": 1
+    },
+    {
+      "slot": "evening",
+      "date": "2027-01-13",
+      "send_after": "2027-01-13T14:00:00Z",
+      "id": "247e8881-927a-4336-9825-55ae9a981174",
+      "gen": 1
+    },
+    {
+      "slot": "sleep",
+      "date": "2027-01-13",
+      "send_after": "2027-01-13T20:00:00Z",
+      "id": "39e5b50b-4252-46d3-8e50-74fe9021df44",
+      "gen": 1
     }
   ],
-  "updated_at": "2026-12-29T23:29:51Z",
+  "updated_at": "2026-12-31T00:39:59Z",
   "app_id": "4e4ea5e4-94da-441e-bc2f-d4cb1fdd76bb"
 }
