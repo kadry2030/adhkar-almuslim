@@ -825,6 +825,7 @@
             var html = '<div class="chips">' +
                 chip('/c/27', 'أذكار الصباح', false) +
                 chip('/c/133', 'أذكار المساء', false) +
+                chip('/c/135', 'التحصين', false) +
                 chip('/c/28', 'أذكار النوم', false) +
                 chip('/c/1', 'الاستيقاظ', false) +
                 chip('/favs', 'المفضلة', false) +
